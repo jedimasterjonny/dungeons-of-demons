@@ -140,6 +140,41 @@ for (const floor of FLOORS) {
   );
 }
 
+console.log('\nValidating Dungeons of Demons 2 (World War 3) sectors 1-25, plus 100 and Ground Zero\n');
+
+for (const floor of FLOORS) {
+  const d = generateDungeon(floor, 2);
+  const walkable = reachable(d.grid, d.playerStart, false);
+  const withKeys = reachable(d.grid, d.playerStart, true);
+  const at = (p: { x: number; y: number }) => d.grid[p.y][p.x];
+  const key = (p: { x: number; y: number }) => `${p.x},${p.y}`;
+
+  if (!walkable.has(key(d.shop))) fail(floor, 'WW3 armory unreachable without keys');
+  if (!walkable.has(key(d.exit))) fail(floor, 'WW3 EXIT UNREACHABLE without keys — softlock');
+  for (const v of d.vaults) {
+    const inside = { x: v.x + 1, y: v.y + 1 };
+    if (walkable.has(key(inside))) fail(floor, `WW3 vault at ${v.x},${v.y} has a second entrance`);
+    if (!withKeys.has(key(inside))) fail(floor, `WW3 vault at ${v.x},${v.y} unreachable even with keys`);
+  }
+  let vaultEnemies = 0;
+  for (const m of d.monsters) {
+    if (at(m) === TileType.Wall) fail(floor, `WW3 enemy in wall at ${m.x},${m.y}`);
+    if (!withKeys.has(key(m))) fail(floor, `WW3 enemy unreachable at ${m.x},${m.y}`);
+    if (!walkable.has(key(m))) vaultEnemies++;
+  }
+  const keysEarnable = Math.floor((d.monsters.length - vaultEnemies) / KEYS.fragmentsPerKey);
+  if (keysEarnable < d.doors.length) fail(floor, `WW3 key softlock: ${keysEarnable} keys for ${d.doors.length} doors`);
+  for (const g of d.graves) {
+    if (!walkable.has(key(g))) fail(floor, `WW3 bunker unreachable without keys at ${g.x},${g.y}`);
+  }
+  const glitches = d.monsters.filter((m) => m.kind === 'glitch');
+  if (isBossFloor(floor) && glitches.length !== 1) fail(floor, `WW3 expected 1 Glitch on sector ${floor}`);
+  const omegas = d.monsters.filter((m) => m.kind === 'omegaglitch');
+  if (isPlanetFloor(floor) && omegas.length !== 1) fail(floor, 'WW3 expected 1 Omega Glitch on Ground Zero');
+}
+
+console.log(`  all ${FLOORS.length} WW3 sectors verified reachable with zero softlocks`);
+
 console.log(`\ngrid ${WORLD.cols}x${WORLD.rows}`);
 console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

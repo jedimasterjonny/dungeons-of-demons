@@ -1,5 +1,22 @@
 import { AVATARS, DEFAULT_AVATAR, avatarName, isAvatarId } from './avatars';
-import { CAGES, CRATES, CURRENCY, KEYS, PLANET, PLAYER, SCREECH, SHARDS, GIFTS, TRAPS, type MonsterStats } from './config';
+import {
+  CAGES,
+  CRATES,
+  CURRENCY,
+  GIFTS,
+  KEYS,
+  PLANET,
+  PLAYER,
+  SCREECH,
+  SHARDS,
+  TRAPS,
+  WEAPON_ORDER,
+  WEAPONS,
+  WW3,
+  type Campaign,
+  type MonsterStats,
+  type WeaponId,
+} from './config';
 
 export type UpgradeId =
   | 'vitality'
@@ -139,11 +156,22 @@ export interface SaveData {
   shards?: number;
   /** The last tenth floor whose shard was picked up, so a replay cannot pay twice. */
   shardFloor?: number;
+  /** Active rifle/gun in Dungeons of Demons 2. */
+  weapon?: WeaponId;
 }
 
 const SAVE_KEY = 'dungeons-of-demons/save/v1';
+const WW3_SAVE_KEY = 'dungeons-of-demons/save/dnd2/v1';
 /** The game was briefly called "Dungeons and Demons" — adopt saves left under that name. */
 const LEGACY_SAVE_KEYS = ['dungeons-and-demons/save/v1'];
+
+function saveKeyFor(campaign: Campaign): string {
+  return campaign === 2 ? WW3_SAVE_KEY : SAVE_KEY;
+}
+
+function isWeaponId(v: unknown): v is WeaponId {
+  return typeof v === 'string' && v in WEAPONS;
+}
 
 function emptySave(): SaveData {
   return {
@@ -176,9 +204,11 @@ export class PlayerState {
   screechTimer = 0;
   /** Crates in hand. Restocked at the start of every floor, never saved. */
   crates = 0;
-  /** Holding the Star Sword. Planet-only: dropped the moment you leave that floor. */
+  /** Holding the Star Sword (D&D 1) or Hyper Railgun (D&D 2). Floor-101 only. */
   hasStarSword = false;
-  /** ????? Shards. One per Demon Lord beaten; progress, so saved. */
+  /** Active firearm in Dungeons of Demons 2: World War 3. */
+  weapon: WeaponId = 'gun';
+  /** ????? Shards. One per Demon Lord / Glitch beaten; progress, so saved. */
   shards = 0;
   /**
    * Out of health and lying on the floor, waiting to be picked up. Only ever true
@@ -221,10 +251,40 @@ export class PlayerState {
     return this.shards >= SHARDS.forMassive;
   }
 
-  /** What a swing does to this particular demon. Only Thanos feels the massive power. */
+  /** What a swing does to this particular demon. Only Thanos / Omega Glitch feel the massive power. */
   damageAgainst(target: MonsterStats): number {
-    const boost = target.kind === 'thanos' && this.hasMassivePower ? SHARDS.thanosMultiplier : 1;
+    const isFinal = target.kind === 'thanos' || target.kind === 'omegaglitch';
+    const boost = isFinal && this.hasMassivePower ? SHARDS.thanosMultiplier : 1;
     return this.damage * boost;
+  }
+
+  /** Per-bullet damage for your active gun/rifle in Dungeons of Demons 2. */
+  bulletDamage(target?: MonsterStats): number {
+    if (this.hasStarSword) {
+      const base = Math.round(WW3.gunDamage * this.screechDamageMultiplier);
+      const isFinal = target && (target.kind === 'thanos' || target.kind === 'omegaglitch');
+      return isFinal && this.hasMassivePower ? base * SHARDS.thanosMultiplier : base;
+    }
+    const spec = WEAPONS[this.weapon];
+    const perShot = Math.max(1, Math.round(this.damage * spec.damageScale));
+    const isFinal = target && (target.kind === 'thanos' || target.kind === 'omegaglitch');
+    return isFinal && this.hasMassivePower ? perShot * SHARDS.thanosMultiplier : perShot;
+  }
+
+  /** Cooldown between shots in Dungeons of Demons 2, accounting for weapon rate. */
+  get fireCooldown(): number {
+    if (this.hasStarSword) return this.attackCooldown;
+    return this.attackCooldown * WEAPONS[this.weapon].cooldownScale;
+  }
+
+  setWeapon(id: WeaponId): void {
+    this.weapon = id;
+  }
+
+  cycleWeapon(): WeaponId {
+    const idx = WEAPON_ORDER.indexOf(this.weapon);
+    this.weapon = WEAPON_ORDER[(idx + 1) % WEAPON_ORDER.length];
+    return this.weapon;
   }
 
   /** Earmuffs are all-or-nothing: one pair and screeches stop mattering. */
@@ -298,6 +358,8 @@ export class PlayerState {
  * (monsters left alive, where the doors are) live on the dungeon scene, not here.
  */
 export class GameState {
+  /** Which game is loaded: 1 = Dungeons of Demons, 2 = Dungeons of Demons 2 (WW3). */
+  campaign: Campaign = 1;
   coins = 0;
   galaxyCoins = 0;
   floor = 1;
@@ -334,6 +396,29 @@ export class GameState {
     return this.players.length > 1;
   }
 
+  get isWW3(): boolean {
+    return this.campaign === 2;
+  }
+
+  /**
+   * Switches between Dungeons of Demons 1 and Dungeons of Demons 2: World War 3.
+   * Each campaign keeps its own save slot so nothing in D&D 1 is ever overwritten.
+   */
+  setCampaign(c: Campaign): void {
+    if (this.campaign === c) return;
+    const muted = this.musicOff;
+    this.campaign = c;
+    this.fragments = 0;
+    this.keys = 0;
+    this.cagePieces = 0;
+    this.cages = 0;
+    this.players = [new PlayerState(0)];
+    this.load();
+    this.musicOff = muted;
+    this.me.refreshForFloor();
+    this.me.hp = this.me.maxHp;
+  }
+
   /** Everyone still on their feet. Empty means the run is over. */
   get living(): PlayerState[] {
     return this.players.filter((p) => p.isPlaying);
@@ -355,6 +440,7 @@ export class GameState {
       const joiner = new PlayerState(this.players.length);
       joiner.upgrades = { ...this.me.upgrades };
       joiner.avatar = this.me.avatar;
+      joiner.weapon = this.me.weapon;
       joiner.shards = this.me.shards;
       joiner.hp = joiner.maxHp;
       this.players.push(joiner);
@@ -487,9 +573,10 @@ export class GameState {
       musicOff: this.musicOff,
       shards: this.me.shards,
       shardFloor: this.shardFloor,
+      weapon: this.me.weapon,
     };
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      localStorage.setItem(saveKeyFor(this.campaign), JSON.stringify(data));
     } catch {
       /* private browsing, quota, etc. — the run still works, it just won't persist. */
     }
@@ -497,12 +584,13 @@ export class GameState {
 
   load(): void {
     let data = emptySave();
+    const key = saveKeyFor(this.campaign);
     try {
-      let raw = localStorage.getItem(SAVE_KEY);
+      let raw = localStorage.getItem(key);
 
       // Nothing under the current name — adopt a save from an older one and move it
-      // across, so a rename never costs anyone their progress.
-      if (raw === null) {
+      // across, so a rename never costs anyone their progress (D&D 1 only).
+      if (raw === null && this.campaign === 1) {
         for (const legacy of LEGACY_SAVE_KEYS) {
           const old = localStorage.getItem(legacy);
           if (old !== null) {
@@ -525,6 +613,7 @@ export class GameState {
     this.me.upgrades = data.upgrades ?? {};
     // A look from an older save that no longer exists falls back to the delver.
     this.me.avatar = isAvatarId(data.avatar) ? data.avatar : DEFAULT_AVATAR;
+    this.me.weapon = isWeaponId(data.weapon) ? data.weapon : 'gun';
     this.musicOff = data.musicOff === true;
     // A save from before shards existed: you already beat every Demon Lord above the
     // deepest floor you reached, so you are given those shards.
@@ -551,6 +640,7 @@ export class GameState {
     this.players = [new PlayerState(0)];
     this.me.upgrades = {};
     this.me.avatar = DEFAULT_AVATAR;
+    this.me.weapon = 'gun';
     this.me.refreshForFloor();
     this.me.hp = this.me.maxHp;
     this.save();

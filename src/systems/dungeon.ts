@@ -1,4 +1,4 @@
-import { BOSS, CAGES, DARKNESS, FLOOR, GIFTS, GRAVES, KEYS, PLANET, TILE, TRAPS, WORLD, type MonsterKind } from './config';
+import { BOSS, CAGES, DARKNESS, FLOOR, GIFTS, GRAVES, KEYS, PLANET, TILE, TRAPS, WORLD, type Campaign, type MonsterKind } from './config';
 
 export const TileType = {
   Wall: 0,
@@ -149,16 +149,28 @@ export function monsterCountFor(floor: number): number {
   );
 }
 
-/** No wraiths: they come from graves (see GRAVES), never placed on a floor up front. */
-function kindsFor(floor: number): MonsterKind[] {
+/**
+ * Enemy pool per floor.
+ * - D&D 1: no wraiths up front — they rise from graves (see GRAVES).
+ * - D&D 2 (World War 3): soldiers and tanks right from floor 1, titans from floor 2,
+ *   plus bunkers raising extra titans from floor 3.
+ */
+function kindsFor(floor: number, campaign: Campaign): MonsterKind[] {
+  if (campaign === 2) {
+    const pool: MonsterKind[] = ['soldier', 'soldier', 'soldier', 'tank'];
+    if (floor >= 2) pool.push('tank', 'titan');
+    if (floor >= 5) pool.push('tank', 'titan');
+    return pool;
+  }
   const pool: MonsterKind[] = ['imp', 'imp', 'imp'];
   if (floor >= 2) pool.push('brute', 'brute');
   if (floor >= 5) pool.push('brute');
   return pool;
 }
 
-export function generateDungeon(floor: number): DungeonData {
-  const rng = new Rng(floor * 2654435761 + 12345);
+export function generateDungeon(floor: number, campaign: Campaign = 1): DungeonData {
+  const seed = campaign === 2 ? (floor + 1000) * 2654435761 + 54321 : floor * 2654435761 + 12345;
+  const rng = new Rng(seed);
   const { cols, rows } = WORLD;
 
   const grid: TileType[][] = Array.from({ length: rows }, () =>
@@ -292,7 +304,7 @@ export function generateDungeon(floor: number): DungeonData {
 
   // --- monsters
   const total = monsterCountFor(floor);
-  const kinds = kindsFor(floor);
+  const kinds = kindsFor(floor, campaign);
 
   // A vault can only hold monsters if the ones outside it still yield enough keys
   // to open every door. Outside kills must cover: 3 fragments per key, one key per door.
@@ -323,10 +335,10 @@ export function generateDungeon(floor: number): DungeonData {
 
   // --- the boss, posted in the room with the portal so it guards the way out
   if (isBossFloor(floor)) {
-    monsters.push({ ...spotIn(exitRoom), kind: 'boss' });
+    monsters.push({ ...spotIn(exitRoom), kind: campaign === 2 ? 'glitch' : 'boss' });
   }
   if (isPlanetFloor(floor)) {
-    monsters.push({ ...spotIn(exitRoom), kind: 'thanos' });
+    monsters.push({ ...spotIn(exitRoom), kind: campaign === 2 ? 'omegaglitch' : 'thanos' });
   }
 
   // --- the Star Sword, lying two tiles from where you land so it cannot be missed

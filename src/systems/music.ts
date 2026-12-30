@@ -114,6 +114,9 @@ const LOOKAHEAD = 0.3;
 export class Music {
   private ctx?: AudioContext;
   private master?: GainNode;
+  /** Separate gain for the background loop so cutscenes can duck it without changing mute. */
+  private loopGain?: GainNode;
+  private ducked = false;
   private timer?: ReturnType<typeof setInterval>;
   /** Where in THEME the scheduler has got to. Keeps counting up, and wraps on read. */
   private step = 0;
@@ -125,27 +128,135 @@ export class Music {
     return this.on;
   }
 
-  start(): void {
-    if (this.on) return;
+  private ensureContext(): AudioContext | undefined {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return; // No Web Audio at all: the game is simply silent.
-
+    if (!Ctor) return undefined;
     if (!this.ctx) {
       this.ctx = new Ctor();
       this.master = this.ctx.createGain();
       // Quiet enough to talk over. It is a background tune, not the game.
       this.master.gain.value = 0.16;
       this.master.connect(this.ctx.destination);
+      this.loopGain = this.ctx.createGain();
+      this.loopGain.gain.value = this.ducked ? 0 : 1;
+      this.loopGain.connect(this.master);
     }
+    return this.ctx;
+  }
+
+  start(): void {
+    if (this.on) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return; // No Web Audio at all: the game is simply silent.
     // Browsers hold the context suspended until a real key or click; resume() is a
     // promise that is allowed to reject, and a rejection here just means silence.
-    void this.ctx.resume().catch(() => undefined);
+    void ctx.resume().catch(() => undefined);
 
     this.on = true;
     this.step = 0;
-    this.nextTime = this.ctx.currentTime + 0.08;
+    this.nextTime = ctx.currentTime + 0.08;
     this.timer = setInterval(() => this.pump(), 40);
     this.pump();
+  }
+
+  /** Quiets the looping tune during dramatic scenes without flipping the user's mute flag. */
+  setDucked(ducked: boolean): void {
+    this.ducked = ducked;
+    if (this.ctx && this.loopGain) {
+      this.loopGain.gain.setTargetAtTime(ducked ? 0 : 1, this.ctx.currentTime, 0.15);
+    }
+  }
+
+  /**
+   * Short synthesised sound cues for the post-credits stinger. Respects mute: if
+   * the user turned sound off with M, the stinger stays quiet too.
+   */
+  playCue(kind: 'door' | 'clock' | 'rumble' | 'gleam' | 'bwaaam'): void {
+    if (!this.on) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.master) return;
+    void ctx.resume().catch(() => undefined);
+    const now = ctx.currentTime + 0.01;
+
+    if (kind === 'door') {
+      // Heavy stone scrape: low descending triangle sweep.
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(115, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.65);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 280;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.45, now + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+      osc.connect(filter).connect(g).connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.72);
+    } else if (kind === 'clock') {
+      // Eerie double chime: "it has been years..."
+      for (const [offset, hz] of [[0, 523.25], [0.28, 392.0]] as const) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz, now + offset);
+        g.gain.setValueAtTime(0.001, now + offset);
+        g.gain.linearRampToValueAtTime(0.35, now + offset + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.85);
+        osc.connect(g).connect(this.master);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.88);
+      }
+    } else if (kind === 'rumble') {
+      // Distant horizon thunder: low detuned boom.
+      for (const hz of [58, 43]) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(hz, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + 0.9);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.5, now + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+        osc.connect(g).connect(this.master);
+        osc.start(now);
+        osc.stop(now + 0.98);
+      }
+    } else if (kind === 'gleam') {
+      // Hero draws sword: crisp bright shimmer.
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.exponentialRampToValueAtTime(1320, now + 0.25);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.4, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.connect(g).connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.48);
+    } else if (kind === 'bwaaam') {
+      // Movie-trailer brass hit for DUNGEONS OF DEMONS 2.
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1200, now);
+      filter.frequency.exponentialRampToValueAtTime(240, now + 1.9);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.85, now + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 2.1);
+      filter.connect(g).connect(this.master);
+      for (const [hz, detune] of [[73.42, -6], [73.42, 6], [110.0, 0], [146.83, -4]] as const) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(hz, now);
+        osc.detune.setValueAtTime(detune, now);
+        osc.connect(filter);
+        osc.start(now);
+        osc.stop(now + 2.15);
+      }
+    }
   }
 
   stop(): void {
@@ -175,7 +286,7 @@ export class Music {
     while (this.nextTime < ctx.currentTime + LOOKAHEAD) {
       const note = THEME[this.step % THEME.length];
       const length = note.beats * BEAT;
-      if (note.name) voice(this.ctx!, this.master!, frequencyOf(note.name), this.nextTime, length);
+      if (note.name) voice(this.ctx!, this.loopGain!, frequencyOf(note.name), this.nextTime, length);
       this.nextTime += length;
       this.step++;
     }

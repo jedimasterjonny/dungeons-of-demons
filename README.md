@@ -38,6 +38,10 @@ npm run dev        # http://localhost:5173
 | Shop / escape    | E                 | E          | E          |
 
 - **ENTER** on the title screen — one player. **2** — two players.
+- **TAB** or **← / →** on the title screen — switch between **Dungeons of Demons 1** and **Dungeons of Demons 2: World War 3**
+- **1 / 2 / 3 / F** (Player two: **.**) in D&D 2 — switch between **Combat Gun**, **Assault Rifle**, and **Sniper Rifle**
+- **C** on the title screen — watch the rolling credits (**SPACE / ↓** to fast-forward, **ESC** to skip)
+- **V** on the title screen — watch the post-credits stinger for **Dungeons of Demons 2** (**2** to jump straight into D&D 2, **R** to replay, **ESC** to skip)
 - **M** — theme tunes on/off, from anywhere in the game
 - **↑↓ / ENTER / ESC** — navigate the shop
 - **BACKSPACE** on the title screen — wipe the save
@@ -131,8 +135,91 @@ stay useful even holding a star.
 Even then he hits for 70 against your 250 at most — four hits — and he is slow (76
 against your 190), so crates and kiting are the strategy rather than an option.
 
-Beat him and the eleventh chapter plays, the castle comes back for you, and the floors
-carry on from 102 as normal.
+Beat him and the eleventh chapter plays, the rolling credits run, the castle comes back
+for you, and the floors carry on from 102 as normal.
+
+## The credits
+
+Movie-style rolling credits play automatically right after Chapter 11 (**THE TITAN
+FALLS**) when you beat Thanos on floor 101 — and can be watched any time from the title
+screen by pressing **C**.
+
+- Opens with **Creation Masterminds: Biking Designers**, then every demon (Imp, Brute,
+  Wraith & Grave, Demon Lord, and Thanos), all ten wardrobe avatars, the Star Sword,
+  ????? Shards, Cute Fluffy Earmuffs, crates, cages, traps, giving tiles, and both theme
+  tunes get their own credit with live bobbing sprites.
+- Hold **SPACE**, **↓**, or **S** to fast-forward; press **ESC** to skip.
+- At the end, the credits stop on **THANKS FOR PLAYING!** showing whoever is playing in
+  their current avatar (wearing Cute Fluffy Earmuffs if owned), flanked by the Star Sword
+  and a ????? Shard. Wait a moment — or press **ENTER** — for the post-credits stinger!
+
+## The post-credits stinger: Dungeons of Demons 2
+
+Stay past **THANKS FOR PLAYING!** (or press **V** on the title screen) for an animated
+widescreen cutscene teasing the sequel:
+
+1. You push open the overgrown castle doors and step outside into the red sky.
+2. Vines cover the stone, a cracked clock spins wildly, calendar pages blow past, and a
+   crooked sign reads **CLOSED — 50 YRS** — it has been **years** while you were down in
+   the dungeon.
+3. The camera pans to the cliff overlook: sweeping searchlights, pixel fighter jets in
+   V-formation, rising smoke over a ruined skyline, distant flashes, and a blinking red
+   tower flashing **ALERT: WORLD WAR 3**.
+4. Your hero (in your own avatar, with Cute Fluffy Earmuffs if owned) raises the gleaming
+   Star Sword — then **SLAM TO BLACK**: **DUNGEONS of DEMONS 2 — WORLD WAR 3 — COMING SOON...**
+
+The main theme tune ducks automatically so the cutscene can play its own synthesised
+sound cues (heavy stone door, clock chime, horizon rumbles, sword gleam, and a movie
+trailer brass hit), while still respecting **M** if sound is muted. Press **R** on the
+title card to watch again, or **ENTER** / **ESC** to return to the title screen (or floor
+102 after beating Thanos).
+
+Storyboard beats and captions live in `src/systems/stinger.ts`, timings in `STINGER` in
+`src/systems/config.ts`, and the cutscene itself in `src/scenes/StingerScene.ts`.
+
+## Dungeons of Demons 2: World War 3
+
+> soldiers, tanks, titans, rifles and guns. a glitch which can morph
+
+Press **TAB** (or **← / →**) on the title screen — or press **2** at the end of the
+post-credits stinger — to jump straight into **Dungeons of Demons 2: World War 3**.
+**Dungeons of Demons 1 stays 100% intact** on its own save slot (`dungeons-of-demons/save/v1`);
+D&D 2 saves separately (`dungeons-of-demons/save/dnd2/v1`) so switching never loses progress in
+either game.
+
+### Rifles & guns
+
+Instead of a melee sword, press **SPACE** (Player two: **ENTER**) to fire live projectiles!
+All three firearms are ready from Sector 1 (switch with **1**, **2**, **3**, or **F**; Player
+two cycles with **.**):
+
+| Key | Weapon | How it shoots |
+| --- | --- | --- |
+| **1** | **Combat Gun** | Fast single golden rounds (`1.0×` damage, snappy cooldown) |
+| **2** | **Assault Rifle** | Rapid **3-round burst** (`0.55×` per bullet, green tracers) |
+| **3** | **Sniper Rifle** | High-power **piercing** cyan rifle shot (`1.55×` damage — slices straight through lines of enemies!) |
+| Sector 101 | **Hyper Railgun** | Piercing cyan rail beam waiting beside spawn on Ground Zero — flat **500** damage (**2,000** with all 10 Shards against the Omega Glitch!) |
+
+All eleven shop upgrades in **THE WW3 ARMORY** power up your guns and survival (Edge boosts
+every bullet, LESS speeds up fire rate, Crates block enemy bullets and tank shells, Cute
+Fluffy Earmuffs mute Titan and Glitch sirens, and the Cage Maker works just like D&D 1).
+
+### The World War 3 enemies
+
+| Enemy | Role | In a cage |
+| --- | --- | --- |
+| **Soldier** | Nimble infantry firing red rifle rounds | Stuck forever |
+| **Tank** | Armoured heavy firing orange tank shells that chew crates | Escapes in 100 moves |
+| **Titan** | Towering steel-blue war mech with a weakening siren (deploys from **Bunkers** from Sector 3) | Slips straight out |
+| **The Glitch** | Every 10th sector boss (`100` HP) — **morphs** every 4 seconds between Glitch, Soldier, Tank, and Titan! | Too glitchy for a cage |
+| **Omega Glitch** | Sector 101 (**Ground Zero**) final boss (`40,000` HP) — morphs across every form, even a corrupted **Glitch-Thanos**! | Too glitchy for a cage |
+
+D&D 2 also has its own 11-chapter World War 3 story (`WW3_STORIES` in `src/systems/stories.ts`),
+concrete tarmac & bunker-wall tiles, and fresh deterministic sector seeds. All stats live in
+`WEAPONS`, `WW3`, and `MONSTERS` in `src/systems/config.ts`.
+
+All names and cast entries live as plain data in `src/systems/credits.ts`, and scroll
+speeds live under `CREDITS` in `src/systems/config.ts`.
 
 ## The ????? Shards
 
@@ -597,6 +684,8 @@ src/
     textures.ts           Every sprite, drawn at boot
     avatars.ts            Every avatar you can wear, also drawn at boot
     stories.ts            The chapter that plays after every tenth floor
+    credits.ts            Rolling movie credits data and cast list
+    stinger.ts            Post-credits stinger script and beats
   entities/
     Player.ts             Movement, swinging, i-frames, Revenant
     Monster.ts            Three demon types with distinct chase behaviour
@@ -608,6 +697,8 @@ src/
     ShopScene.ts          Modal shop over a paused dungeon
     AvatarScene.ts        The wardrobe, modal over the paused shop
     StoryScene.ts         A story chapter, between floors
+    CreditsScene.ts       Rolling movie credits, after Thanos and from the title
+    StingerScene.ts       Post-credits cutscene teasing Dungeons of Demons 2
     GameOverScene.ts      Death and retry
 tests/
   rules.test.ts           The key economy, currency, shop, persistence, swing arc

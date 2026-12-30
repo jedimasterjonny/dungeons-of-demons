@@ -54,9 +54,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return this.attackTimer <= 0 && !this.sheet.downed;
   }
 
-  /** Puts the swing on cooldown and reports the angle it went out at. */
-  beginSwing(): number {
-    this.attackTimer = this.sheet.attackCooldown;
+  /** Puts the swing (or shot) on cooldown and reports the angle it went out at. */
+  beginSwing(cooldown = this.sheet.attackCooldown): number {
+    this.attackTimer = cooldown;
     return this.facing;
   }
 

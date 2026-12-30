@@ -319,5 +319,161 @@ export function buildTextures(scene: Phaser.Scene): void {
   g.fillStyle(0xffffff, 1).fillCircle(4, 4, 4);
   emit('spark', 8, 8);
 
+  // =========================================================================
+  // Dungeons of Demons 2: World War 3 sprites (all drawn procedurally too)
+  // =========================================================================
+
+  // --- ww3floor: cracked grey concrete tarmac
+  g.fillStyle(0x23252b, 1).fillRect(0, 0, TILE, TILE);
+  g.fillStyle(0x32353d, 1).fillRect(1, 1, TILE - 2, TILE - 2);
+  g.fillStyle(0x3a3e47, 1).fillRect(3, 3, TILE - 6, TILE - 6);
+  g.fillStyle(0x2a2d34, 1).fillRect(7, 12, 8, 1).fillRect(19, 22, 6, 1);
+  emit('ww3floor', TILE, TILE);
+
+  // --- ww3wall: reinforced bunker concrete with steel olive cap & rivets
+  g.fillStyle(0x111216, 1).fillRect(0, 0, TILE, TILE);
+  g.fillStyle(0x6c7566, 1).fillRect(0, 0, TILE, 5);
+  g.fillStyle(0x4a5247, 1).fillRect(0, 5, TILE, 6);
+  g.fillStyle(0x22252a, 1).fillRect(2, 12, TILE - 4, TILE - 14);
+  g.fillStyle(0xd9b84a, 0.7).fillRect(4, 2, 2, 2).fillRect(TILE - 6, 2, 2, 2);
+  emit('ww3wall', TILE, TILE);
+
+  // --- bunker: concrete pillbox that deploys Titans (WW3 counterpart to grave)
+  g.fillStyle(0x1a1c20, 0.5).fillEllipse(16, 29, 30, 8);
+  g.fillStyle(0x5a6168, 1).fillRoundedRect(2, 8, 28, 20, { tl: 12, tr: 12, bl: 3, br: 3 });
+  g.fillStyle(0x747d85, 1).fillRoundedRect(5, 9, 22, 7, 4);
+  g.fillStyle(0x14161a, 1).fillRect(7, 16, 18, 5);
+  g.fillStyle(0xff4a5e, 1).fillCircle(16, 11, 2);
+  g.fillStyle(0x3a4046, 1).fillRect(2, 25, 28, 3);
+  emit('bunker', 32, 32);
+
+  // --- soldier: tactical olive helmet, camo coat, dark rifle
+  const SO = 24;
+  g.fillStyle(0x000000, 0.25).fillEllipse(SO / 2, SO - 2, 16, 6);
+  // Boots & body
+  g.fillStyle(0x2c3329, 1).fillRect(7, 18, 4, 4).fillRect(13, 18, 4, 4);
+  g.fillStyle(0x4c6b3a, 1).fillRoundedRect(5, 10, 14, 10, 3);
+  g.fillStyle(0x63854d, 1).fillRect(7, 12, 4, 4).fillRect(13, 14, 4, 3);
+  // Face + helmet
+  g.fillStyle(0xf0c49a, 1).fillRoundedRect(7, 6, 10, 6, 2);
+  g.fillStyle(0x1a1c18, 1).fillRect(9, 8, 2, 2).fillRect(13, 8, 2, 2);
+  g.fillStyle(0x3f5930, 1).fillRoundedRect(5, 2, 14, 6, { tl: 6, tr: 6, bl: 1, br: 1 });
+  g.fillStyle(0x5d7d47, 1).fillRect(7, 3, 10, 2);
+  // Rifle held across front
+  g.fillStyle(0x1f2228, 1).fillRect(9, 14, 14, 3).fillRect(12, 17, 3, 3);
+  g.fillStyle(0x9aa3b5, 1).fillRect(20, 14, 3, 2);
+  emit('soldier', SO, SO);
+
+  // --- tank: wide treaded armoured hull, turret with gold star & cannon barrel
+  const TK = 36;
+  const TKH = 34;
+  g.fillStyle(0x000000, 0.3).fillEllipse(TK / 2, TKH - 3, 30, 8);
+  // Left & right tracks
+  g.fillStyle(0x23262d, 1).fillRoundedRect(2, 6, 8, 23, 3).fillRoundedRect(TK - 10, 6, 8, 23, 3);
+  g.fillStyle(0x3d424d, 1);
+  for (let ty = 9; ty <= 25; ty += 4) {
+    g.fillRect(3, ty, 6, 2).fillRect(TK - 9, ty, 6, 2);
+  }
+  // Olive-steel body
+  g.fillStyle(0x476138, 1).fillRoundedRect(8, 7, 20, 21, 4);
+  g.fillStyle(0x5e7d4b, 1).fillRoundedRect(10, 9, 16, 17, 3);
+  // Turret & barrel pointing right
+  g.fillStyle(0x364a2b, 1).fillCircle(17, 17, 8);
+  g.fillStyle(0x73965c, 1).fillCircle(17, 17, 6);
+  g.fillStyle(0xffd15c, 1).fillCircle(17, 17, 2.2);
+  g.fillStyle(0x23262d, 1).fillRect(21, 15, 15, 4);
+  g.fillStyle(0x7f8896, 1).fillRect(33, 14, 3, 6);
+  emit('tank', TK, TKH);
+
+  // --- titan: towering steel-blue war mech with glowing cyan visor & shoulder pods
+  const TI = 32;
+  const TIH = 34;
+  g.fillStyle(0x000000, 0.3).fillEllipse(TI / 2, TIH - 3, 24, 7);
+  // Heavy mech legs
+  g.fillStyle(0x364861, 1).fillRect(7, 23, 7, 8).fillRect(18, 23, 7, 8);
+  // Shoulder missile pods
+  g.fillStyle(0x465d7d, 1).fillRoundedRect(1, 7, 8, 11, 2).fillRoundedRect(TI - 9, 7, 8, 11, 2);
+  g.fillStyle(0xff4a5e, 1).fillCircle(5, 10, 1.8).fillCircle(TI - 5, 10, 1.8);
+  // Armoured torso & head
+  g.fillStyle(0x5c79a1, 1).fillRoundedRect(7, 8, 18, 17, 4);
+  g.fillStyle(0x7b9cc7, 1).fillRoundedRect(9, 2, 14, 10, 4);
+  // Glowing cyan visor & chest core
+  g.fillStyle(0x0f1c2e, 1).fillRect(10, 5, 12, 4);
+  g.fillStyle(0x4ad9ff, 1).fillRect(11, 6, 10, 2);
+  g.fillStyle(0x4ad9ff, 1).fillCircle(16, 16, 3);
+  g.fillStyle(0xd9f7ff, 1).fillCircle(16, 16, 1.4);
+  emit('titan', TI, TIH);
+
+  // --- glitch: crackling neon RGB corrupted anomaly that morphs mid-fight
+  const GL = 44;
+  g.fillStyle(0x000000, 0.3).fillEllipse(GL / 2, GL - 4, 28, 8);
+  // Offset RGB ghost slices
+  g.fillStyle(0x00f5ff, 0.75).fillRect(7, 10, 24, 9).fillRect(11, 24, 26, 8);
+  g.fillStyle(0xff2ce6, 0.75).fillRect(13, 14, 24, 10).fillRect(6, 28, 22, 7);
+  // Core dark corrupted silhouette
+  g.fillStyle(0x160a24, 1).fillRoundedRect(10, 7, 24, 30, 5);
+  // Jagged neon code bars cutting across body
+  g.fillStyle(0x00f5ff, 1).fillRect(4, 14, 16, 3).fillRect(24, 27, 15, 3);
+  g.fillStyle(0xff2ce6, 1).fillRect(20, 9, 18, 3).fillRect(6, 31, 14, 3);
+  g.fillStyle(0x6bff4a, 1).fillRect(12, 22, 20, 2.5);
+  // Asymmetric glowing static eyes
+  g.fillStyle(0xffffff, 1).fillRect(14, 14, 5, 5);
+  g.fillStyle(0x00f5ff, 1).fillRect(24, 16, 6, 4);
+  // Floating corrupted pixel bits
+  g.fillStyle(0xff2ce6, 1).fillRect(3, 5, 4, 4).fillRect(37, 18, 4, 4);
+  g.fillStyle(0x6bff4a, 1).fillRect(34, 4, 4, 4).fillRect(5, 37, 4, 3);
+  emit('glitch', GL, GL);
+
+  // --- omegaglitch: colossal Floor-101 final boss with static crown & bright white core
+  const OG = 48;
+  g.fillStyle(0x000000, 0.35).fillEllipse(OG / 2, OG - 4, 34, 9);
+  g.fillStyle(0x00f5ff, 0.55).fillCircle(OG / 2 - 4, OG / 2, 18);
+  g.fillStyle(0xff2ce6, 0.55).fillCircle(OG / 2 + 4, OG / 2, 18);
+  g.fillStyle(0x120620, 1).fillRoundedRect(10, 9, 28, 32, 6);
+  // Glitching static crown
+  g.fillStyle(0x00f5ff, 1).fillRect(12, 3, 6, 6).fillRect(29, 2, 6, 7);
+  g.fillStyle(0xff2ce6, 1).fillRect(20, 1, 8, 8);
+  // Wild RGB scanlines across body
+  g.fillStyle(0xffffff, 1).fillRect(6, 17, 16, 3).fillRect(25, 29, 17, 3);
+  g.fillStyle(0x6bff4a, 1).fillRect(22, 12, 20, 3).fillRect(5, 33, 18, 3);
+  g.fillStyle(0x00f5ff, 1).fillRect(12, 24, 24, 3);
+  // Burning triple eyes
+  g.fillStyle(0xffffff, 1).fillRect(15, 16, 5, 5).fillRect(28, 16, 5, 5);
+  g.fillStyle(0xff2ce6, 1).fillRect(22, 12, 4, 4);
+  // Floating glitch blocks
+  g.fillStyle(0x00f5ff, 1).fillRect(2, 8, 5, 5).fillRect(41, 22, 5, 5);
+  g.fillStyle(0xffd15c, 1).fillRect(39, 6, 4, 4).fillRect(3, 36, 4, 4);
+  emit('omegaglitch', OG, OG);
+
+  // --- bullet: glowing white tracer round, tinted per gun/rifle/enemy
+  g.fillStyle(0xffffff, 0.35).fillEllipse(6, 3, 12, 6);
+  g.fillStyle(0xffffff, 1).fillRoundedRect(2, 1.5, 9, 3, 1.5);
+  emit('bullet', 12, 6);
+
+  // --- railgun: Floor-101 super-weapon pickup (WW3 counterpart to starsword)
+  const RG = 28;
+  g.fillStyle(0x4ad9ff, 0.3).fillCircle(RG / 2, 11, 11);
+  g.fillStyle(0x2a3347, 1).fillRect(3, 8, 22, 6).fillRect(5, 14, 5, 5);
+  g.fillStyle(0x9ab4d6, 1).fillRect(4, 7, 20, 3);
+  g.fillStyle(0x4ad9ff, 1).fillRect(8, 10, 4, 2).fillRect(14, 10, 4, 2).fillRect(20, 10, 6, 2);
+  g.fillStyle(0xffffff, 1).fillCircle(25, 11, 2.2);
+  emit('railgun', RG, 22);
+
+  // --- weapon icons shown on HUD & briefly beside hero when firing
+  // Combat Gun
+  g.fillStyle(0x2b303a, 1).fillRect(4, 3, 13, 4).fillRect(5, 7, 4, 5);
+  g.fillStyle(0xffd15c, 1).fillRect(6, 4, 8, 2);
+  emit('gunicon', 22, 14);
+
+  // Assault Rifle
+  g.fillStyle(0x262c24, 1).fillRect(1, 4, 20, 4).fillRect(10, 8, 3, 5).fillRect(2, 7, 4, 4);
+  g.fillStyle(0x7bff8a, 1).fillRect(7, 5, 9, 2);
+  emit('rifleicon', 22, 14);
+
+  // Sniper Rifle
+  g.fillStyle(0x1e2838, 1).fillRect(0, 5, 22, 3).fillRect(5, 8, 3, 4);
+  g.fillStyle(0x4ad9ff, 1).fillRect(6, 2, 8, 2.5).fillRect(18, 5, 4, 2);
+  emit('snipericon', 22, 14);
+
   g.destroy();
 }

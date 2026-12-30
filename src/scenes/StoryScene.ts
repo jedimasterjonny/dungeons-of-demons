@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { WORLD } from '../systems/config';
+import { WORLD, type Campaign } from '../systems/config';
+import { gameState } from '../systems/state';
 import { storyAfterFloor, type Story } from '../systems/stories';
 
 const FONT = 'system-ui, sans-serif';
@@ -12,6 +13,7 @@ export class StoryScene extends Phaser.Scene {
   private story!: Story;
   private page = 0;
   private next = 'Dungeon';
+  private nextData?: Record<string, unknown>;
   private bodyText!: Phaser.GameObjects.Text;
   private prompt!: Phaser.GameObjects.Text;
   private pageDots!: Phaser.GameObjects.Graphics;
@@ -22,13 +24,14 @@ export class StoryScene extends Phaser.Scene {
     super('Story');
   }
 
-  init(data: { afterFloor?: number; next?: string }): void {
-    this.story = storyAfterFloor(data.afterFloor ?? 0) ?? {
+  init(data: { afterFloor?: number; campaign?: Campaign; next?: string; nextData?: Record<string, unknown> }): void {
+    this.story = storyAfterFloor(data.afterFloor ?? 0, data.campaign ?? gameState.campaign) ?? {
       afterFloor: 0,
       title: '',
       pages: [['']],
     };
     this.next = data.next ?? 'Dungeon';
+    this.nextData = data.nextData;
     this.page = 0;
     this.ready = false;
   }
@@ -145,7 +148,7 @@ export class StoryScene extends Phaser.Scene {
     this.ready = false;
     this.cameras.main.fadeOut(400, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      this.scene.start(this.next);
+      this.scene.start(this.next, this.nextData);
     });
   }
 }

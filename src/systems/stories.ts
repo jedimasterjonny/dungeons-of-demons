@@ -7,6 +7,8 @@
  * on your way down to floor 11.
  */
 
+import { type Campaign } from './config';
+
 export interface Story {
   /** The floor you just cleared. */
   afterFloor: number;
@@ -224,10 +226,169 @@ export const STORIES: Story[] = [
   },
 ];
 
-export function storyAfterFloor(floor: number): Story | undefined {
-  return STORIES.find((s) => s.afterFloor === floor);
+export const WW3_STORIES: Story[] = [
+  {
+    afterFloor: 10,
+    title: 'SIGNAL LOST',
+    pages: [
+      [
+        'The Glitch dissolves into static, leaving a glowing Shard.',
+        '',
+        'A cracked radio beside the bunker sputters to life:',
+        '"Soldiers, tanks, titans... something is bending them all."',
+      ],
+    ],
+  },
+  {
+    afterFloor: 20,
+    title: 'BLACKOUT ZONE',
+    pages: [
+      [
+        'The power grid dies across the entire sector.',
+        '',
+        'In the dark, you hear heavy tank treads grinding closer',
+        'and the hum of something flickering between shapes.',
+      ],
+    ],
+  },
+  {
+    afterFloor: 30,
+    title: 'FIFTY YEARS',
+    pages: [
+      [
+        'Pinned to a bunker wall is a faded newspaper.',
+        'The date is fifty years after you entered the castle.',
+        '',
+        'The war did not start with people.',
+        'It started the day the sky tore open.',
+      ],
+    ],
+  },
+  {
+    afterFloor: 40,
+    title: 'BROKEN RADAR',
+    pages: [
+      [
+        'Every radar screen in the command room shows one dot.',
+        '',
+        'One second it looks like a soldier. The next, a tank.',
+        'Then a towering titan. Then nothing at all.',
+      ],
+    ],
+  },
+  {
+    afterFloor: 50,
+    title: 'HALFWAY TO GROUND ZERO',
+    pages: [
+      [
+        'Fifty warzones cleared. Your rifle barrel is still warm.',
+        '',
+        'Across the smoke, a neon crack splits the red clouds.',
+        'Whatever is morphing the army is waiting right below it.',
+      ],
+    ],
+  },
+  {
+    afterFloor: 60,
+    title: 'TITAN FOUNDRY',
+    pages: [
+      [
+        'You find rows of empty Titan shells, frozen mid-step.',
+        '',
+        'One of them flickers purple for half a second —',
+        'like the memory of a demon from a hundred floors ago.',
+      ],
+    ],
+  },
+  {
+    afterFloor: 70,
+    title: 'STATIC IN THE SKY',
+    pages: [
+      [
+        'The fighter jets above suddenly stop in mid-air,',
+        'pixelate into neon squares, and vanish.',
+        '',
+        'The Glitch is not just fighting the war.',
+        'It is rewriting the whole world.',
+      ],
+    ],
+  },
+  {
+    afterFloor: 80,
+    title: 'THE CRACKED HORIZON',
+    pages: [
+      [
+        'Behind the eightieth bunker, the ground turns to wireframes',
+        'and glowing cyan dust.',
+        '',
+        'Two suns flicker through the static. Almost there.',
+      ],
+    ],
+  },
+  {
+    afterFloor: 90,
+    title: 'LAST LINE OF DEFENCE',
+    pages: [
+      [
+        'Ninety sectors down. Nine shards humming in your pocket.',
+        '',
+        'Ahead stands a blast door flickering red, blue and green.',
+        'You check your rifle and kick it open.',
+      ],
+    ],
+  },
+  {
+    afterFloor: 100,
+    title: 'GROUND ZERO',
+    pages: [
+      [
+        'The tenth Glitch shatters — and the entire battlefield',
+        'folds inside out like a broken television screen.',
+      ],
+      [
+        'You drop into Ground Zero: shattered concrete floating',
+        'in a storm of neon static and broken code.',
+        '',
+        'Standing in the middle, shifting from Soldier to Tank',
+        'to Titan to a flickering purple shadow of Thanos:',
+        '',
+        'THE OMEGA GLITCH.',
+      ],
+      [
+        '40,000 health. Every form it has ever stolen.',
+        '',
+        'Beside your boots glows the Hyper Railgun.',
+        'Lock and load.',
+      ],
+    ],
+  },
+  {
+    afterFloor: 101,
+    title: 'SIGNAL RESTORED',
+    pages: [
+      [
+        'The Omega Glitch freezes in a burst of cyan sparks,',
+        'shatters into a million pixels, and disappears.',
+      ],
+      [
+        'Above Ground Zero, the red clouds part.',
+        'The sirens fall silent. The sky turns blue again.',
+      ],
+      [
+        'World War 3 is over.',
+        'You sling your rifle over your shoulder and grin.',
+        '',
+        'Ready for whatever comes next.',
+      ],
+    ],
+  },
+];
+
+export function storyAfterFloor(floor: number, campaign: Campaign = 1): Story | undefined {
+  const list = campaign === 2 ? WW3_STORIES : STORIES;
+  return list.find((s) => s.afterFloor === floor);
 }
 
-export function hasStoryAfter(floor: number): boolean {
-  return storyAfterFloor(floor) !== undefined;
+export function hasStoryAfter(floor: number, campaign: Campaign = 1): boolean {
+  return storyAfterFloor(floor, campaign) !== undefined;
 }

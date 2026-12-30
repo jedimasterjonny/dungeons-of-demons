@@ -1,5 +1,8 @@
 /** All tunable numbers live here so balancing never means hunting through scenes. */
 
+/** 1 = Dungeons of Demons (the castle & Thanos), 2 = Dungeons of Demons 2 (World War 3). */
+export type Campaign = 1 | 2;
+
 export const TILE = 32;
 
 export const WORLD = {
@@ -85,7 +88,30 @@ export const SHARDS = {
   thanosMultiplier: 4,
 };
 
-export type MonsterKind = 'imp' | 'brute' | 'wraith' | 'boss' | 'thanos';
+export type MonsterKind =
+  | 'imp'
+  | 'brute'
+  | 'wraith'
+  | 'boss'
+  | 'thanos'
+  | 'soldier'
+  | 'tank'
+  | 'titan'
+  | 'glitch'
+  | 'omegaglitch';
+
+export interface EnemyRanged {
+  /** Seconds between enemy shots. */
+  fireRate: number;
+  /** Maximum distance the enemy shoots from. */
+  range: number;
+  /** Bullet travel speed in pixels per second. */
+  speed: number;
+  /** Bullet tint. */
+  color: number;
+  /** Visual radius of the shot. */
+  size: number;
+}
 
 export interface MonsterStats {
   kind: MonsterKind;
@@ -107,6 +133,10 @@ export interface MonsterStats {
    * back out, and null is too big to fit in one at all.
    */
   cageMoves: number | null;
+  /** Optional ranged weapon fired by World War 3 soldiers, tanks and glitch forms. */
+  ranged?: EnemyRanged;
+  /** Whether this boss morphs into other forms mid-fight (The Glitch). */
+  morphs?: boolean;
 }
 
 export const MONSTERS: Record<MonsterKind, MonsterStats> = {
@@ -183,6 +213,182 @@ export const MONSTERS: Record<MonsterKind, MonsterStats> = {
     label: 'Thanos',
     cageMoves: null,
   },
+  // --- Dungeons of Demons 2: World War 3 --------------------------------
+  soldier: {
+    kind: 'soldier',
+    maxHp: 35,
+    speed: 138,
+    damage: 9,
+    aggroRange: 300,
+    radius: 10,
+    coinDrop: [45, 95],
+    tint: 0xffffff,
+    screecher: false,
+    boss: false,
+    label: 'Soldier',
+    cageMoves: Infinity,
+    ranged: { fireRate: 2.3, range: 265, speed: 225, color: 0xff5a4a, size: 5 },
+  },
+  tank: {
+    kind: 'tank',
+    maxHp: 95,
+    speed: 74,
+    damage: 20,
+    aggroRange: 280,
+    radius: 16,
+    coinDrop: [120, 210],
+    tint: 0xffffff,
+    screecher: false,
+    boss: false,
+    label: 'Tank',
+    cageMoves: 100,
+    ranged: { fireRate: 3.1, range: 295, speed: 195, color: 0xffa83c, size: 8 },
+  },
+  titan: {
+    kind: 'titan',
+    maxHp: 60,
+    speed: 155,
+    damage: 14,
+    aggroRange: 350,
+    radius: 13,
+    coinDrop: [95, 160],
+    tint: 0xffffff,
+    screecher: true,
+    boss: false,
+    label: 'Titan',
+    cageMoves: 0,
+  },
+  glitch: {
+    kind: 'glitch',
+    maxHp: BOSS.maxHp,
+    speed: 105,
+    damage: 44,
+    aggroRange: 460,
+    radius: 20,
+    coinDrop: [700, 1050],
+    tint: 0xffffff,
+    screecher: true,
+    boss: true,
+    label: 'The Glitch',
+    cageMoves: null,
+    ranged: { fireRate: 2.1, range: 310, speed: 250, color: 0x00f5ff, size: 6 },
+    morphs: true,
+  },
+  omegaglitch: {
+    kind: 'omegaglitch',
+    maxHp: 40000,
+    speed: 82,
+    damage: 70,
+    aggroRange: 2000,
+    radius: 22,
+    coinDrop: [22000, 32000],
+    tint: 0xffffff,
+    screecher: true,
+    boss: true,
+    label: 'Omega Glitch',
+    cageMoves: null,
+    ranged: { fireRate: 1.85, range: 360, speed: 270, color: 0xff3df0, size: 7 },
+    morphs: true,
+  },
+};
+
+export type WeaponId = 'gun' | 'rifle' | 'sniper';
+
+export interface WeaponSpec {
+  id: WeaponId;
+  name: string;
+  shortName: string;
+  /** Bullets fired per trigger pull. */
+  shots: number;
+  /** Angle spread in degrees between burst/spread bullets. */
+  spreadDeg: number;
+  /** Multiplier on your base damage per bullet. */
+  damageScale: number;
+  /** Multiplier on your attack cooldown. */
+  cooldownScale: number;
+  /** Bullet travel speed in pixels per second. */
+  speed: number;
+  /** Seconds a bullet stays airborne before fading. */
+  lifespan: number;
+  /** Whether rounds pierce straight through multiple targets in a line. */
+  piercing: boolean;
+  /** Tracer colour. */
+  color: number;
+  /** Visual bullet scale. */
+  scale: number;
+}
+
+/**
+ * Rifles and guns for Dungeons of Demons 2: World War 3. All three are ready from
+ * floor 1 (switch with 1, 2, 3 or F; player two cycles with .).
+ */
+export const WEAPON_ORDER: WeaponId[] = ['gun', 'rifle', 'sniper'];
+
+export const WEAPONS: Record<WeaponId, WeaponSpec> = {
+  gun: {
+    id: 'gun',
+    name: 'Combat Gun',
+    shortName: 'GUN',
+    shots: 1,
+    spreadDeg: 0,
+    damageScale: 1,
+    cooldownScale: 0.85,
+    speed: 560,
+    lifespan: 0.78,
+    piercing: false,
+    color: 0xffd15c,
+    scale: 1,
+  },
+  rifle: {
+    id: 'rifle',
+    name: 'Assault Rifle',
+    shortName: 'RIFLE',
+    shots: 3,
+    spreadDeg: 6,
+    damageScale: 0.55,
+    cooldownScale: 1.25,
+    speed: 650,
+    lifespan: 0.82,
+    piercing: false,
+    color: 0x7bff8a,
+    scale: 0.95,
+  },
+  sniper: {
+    id: 'sniper',
+    name: 'Sniper Rifle',
+    shortName: 'SNIPER',
+    shots: 1,
+    spreadDeg: 0,
+    damageScale: 1.55,
+    cooldownScale: 1.55,
+    speed: 820,
+    lifespan: 0.85,
+    piercing: true,
+    color: 0x4ad9ff,
+    scale: 1.25,
+  },
+};
+
+/**
+ * Dungeons of Demons 2: World War 3. Same core rules, brand-new battlefield: soldiers,
+ * tanks, titans from bunkers, rifles & guns, and The Glitch who morphs mid-fight.
+ */
+export const WW3 = {
+  name: 'World War 3',
+  finalName: 'Ground Zero',
+  /** Floor 101 super-weapon: piercing rail beam that sets every shot to 500. */
+  gunName: 'Hyper Railgun',
+  gunDamage: 500,
+  sky: 0x160a12,
+  finalSky: 0x09061a,
+  finalGround: 0x4b3880,
+  finalWalls: 0x5c369e,
+  /** Seconds between Glitch morphs while fighting. */
+  morphEvery: 4.0,
+  /** Forms The Glitch morphs through on floors 10, 20, ..., 100. */
+  glitchForms: ['glitch', 'soldier', 'tank', 'titan'] as MonsterKind[],
+  /** Forms the Omega Glitch morphs through on floor 101 (even a glitch-Thanos!). */
+  omegaForms: ['omegaglitch', 'soldier', 'tank', 'titan', 'thanos'] as MonsterKind[],
 };
 
 /**
@@ -333,4 +539,28 @@ export const GRAVES = {
   riseEvery: 10,
   /** A grave stops raising while this many of its wraiths are still about. */
   maxWraiths: 2,
+};
+
+/**
+ * Rolling movie credits: played right after beating Thanos (and Chapter 11),
+ * and watchable any time from the title screen.
+ */
+export const CREDITS = {
+  /** Floor whose ending rolls the credits after its story chapter. */
+  afterFloor: PLANET.floor,
+  /** Normal upward scroll speed, in pixels per second. */
+  scrollSpeed: 56,
+  /** Multiplier while holding SPACE or DOWN to fast-forward. */
+  fastMultiplier: 5.2,
+};
+
+/**
+ * Post-credits stinger teasing Dungeons of Demons 2. Rolls automatically after
+ * THANKS FOR PLAYING! settles, and can be replayed directly from the title screen.
+ */
+export const STINGER = {
+  /** Seconds THANKS FOR PLAYING! holds before the stinger begins automatically. */
+  creditsHold: 3.2,
+  /** Seconds into the stinger when the Dungeons of Demons 2 title card slams in. */
+  titleAt: 19.6,
 };

@@ -2,7 +2,29 @@ import Phaser from 'phaser';
 import { Monster } from '../entities/Monster';
 import { Player } from '../entities/Player';
 import { isInSwingArc } from '../systems/combat';
-import { BOSS, CAGES, COOP, CRATES, DARKNESS, PLANET, KEYS, PLAYER, SCREECH, SHARDS, TILE, GIFTS, GRAVES, MONSTERS, TRAPS, WORLD } from '../systems/config';
+import {
+  BOSS,
+  CAGES,
+  COOP,
+  CRATES,
+  DARKNESS,
+  GIFTS,
+  GRAVES,
+  KEYS,
+  MONSTERS,
+  PLANET,
+  PLAYER,
+  SCREECH,
+  SHARDS,
+  TILE,
+  TRAPS,
+  WEAPONS,
+  WORLD,
+  WW3,
+  type EnemyRanged,
+  type MonsterKind,
+  type WeaponId,
+} from '../systems/config';
 import {
   TileType,
   generateDungeon,
@@ -14,6 +36,7 @@ import {
   type DungeonData,
   type SpecialTile,
 } from '../systems/dungeon';
+import { hasCreditsAfter } from '../systems/credits';
 import { gameState, type PlayerState } from '../systems/state';
 import { hasStoryAfter } from '../systems/stories';
 
@@ -36,6 +59,17 @@ interface CrateSprite extends Phaser.Physics.Arcade.Sprite {
   hp: number;
 }
 
+/** A bullet or tank shell flying across a World War 3 floor. */
+interface BulletSprite extends Phaser.Physics.Arcade.Sprite {
+  owner?: Player;
+  damage: number;
+  piercing: boolean;
+  hitSet?: Set<unknown>;
+  life: number;
+  angleRad: number;
+  color: number;
+}
+
 /** The tiny T and G: a shade lighter than the flagstone, so you only see them if you look. */
 const TILE_LETTER = 0xa89ccc;
 
@@ -50,6 +84,8 @@ export class DungeonScene extends Phaser.Scene {
   private chests!: Phaser.Physics.Arcade.StaticGroup;
   private crates!: Phaser.Physics.Arcade.StaticGroup;
   private graves!: Phaser.Physics.Arcade.StaticGroup;
+  private playerBullets!: Phaser.Physics.Arcade.Group;
+  private enemyBullets!: Phaser.Physics.Arcade.Group;
   private gravesLeft = 0;
   private cagePieces!: Phaser.Physics.Arcade.Group;
   /** Every caged demon: its bars, its countdown if it has one, and moves left to go. */
@@ -132,7 +168,7 @@ export class DungeonScene extends Phaser.Scene {
     // The scene object is reused floor to floor, so last floor's darkness would
     // otherwise linger as a handle to render textures this floor has already destroyed.
     this.dark = undefined;
-    this.dungeon = generateDungeon(gameState.floor);
+    this.dungeon = generateDungeon(gameState.floor, gameState.campaign);
     const special = [...this.dungeon.traps, ...this.dungeon.gifts];
     this.specialTiles = new Map(special.map((t) => [`${t.x},${t.y}`, t]));
     this.tileMarks = new Map(
@@ -148,7 +184,7 @@ export class DungeonScene extends Phaser.Scene {
     const worldH = WORLD.rows * TILE;
     this.physics.world.setBounds(0, 0, worldW, worldH);
     this.cameras.main.setBounds(0, 0, worldW, worldH);
-    this.cameras.main.setBackgroundColor(0x0a0a0f);
+    this.cameras.main.setBackgroundColor(gameState.isWW3 ? WW3.sky : 0x0a0a0f);
 
     this.buildTiles(worldW, worldH);
     this.spawnEntities();
@@ -183,6 +219,8 @@ export class DungeonScene extends Phaser.Scene {
     this.emitStats();
 
     this.events.on('screech', this.onScreech, this);
+    this.events.on('enemyFire', this.onEnemyFire, this);
+    this.events.on('morph', this.onMorph, this);
     // You may have changed your look in the shop's wardrobe while we were paused.
     this.events.on(Phaser.Scenes.Events.RESUME, this.onResume, this);
 
@@ -202,12 +240,19 @@ export class DungeonScene extends Phaser.Scene {
       this.events.off('revenant');
       this.events.off('downed');
       this.events.off('screech', this.onScreech, this);
+      this.events.off('enemyFire', this.onEnemyFire, this);
+      this.events.off('morph', this.onMorph, this);
       this.events.off(Phaser.Scenes.Events.RESUME, this.onResume, this);
       this.input.keyboard?.off('keydown-E', this.onInteract, this);
       this.input.keyboard?.off('keydown-Q', this.onDropCrateOne, this);
       this.input.keyboard?.off('keydown-SHIFT', this.onDropCrateTwo, this);
       this.input.keyboard?.off('keydown-C', this.onCageOne, this);
       this.input.keyboard?.off('keydown-FORWARD_SLASH', this.onCageTwo, this);
+      this.input.keyboard?.off('keydown-ONE', this.onWeapon1, this);
+      this.input.keyboard?.off('keydown-TWO', this.onWeapon2, this);
+      this.input.keyboard?.off('keydown-THREE', this.onWeapon3, this);
+      this.input.keyboard?.off('keydown-F', this.onCycleWeaponOne, this);
+      this.input.keyboard?.off('keydown-PERIOD', this.onCycleWeaponTwo, this);
     });
   }
 
@@ -225,11 +270,13 @@ export class DungeonScene extends Phaser.Scene {
     // would paint the solid rock too, making rooms and corridors invisible.
     // One render texture keeps it to a single draw call instead of ~1000 sprites.
     // Phaser 4 queues stamps and batches them itself; render() runs the queue.
+    const floorTex = gameState.isWW3 ? 'ww3floor' : 'floor';
+    const wallTex = gameState.isWW3 ? 'ww3wall' : 'wall';
     const ground = this.add.renderTexture(0, 0, worldW, worldH).setOrigin(0).setDepth(0);
     const topLeft = { originX: 0, originY: 0 };
     for (let y = 0; y < WORLD.rows; y++) {
       for (let x = 0; x < WORLD.cols; x++) {
-        if (grid[y][x] !== TileType.Wall) ground.stamp('floor', undefined, x * TILE, y * TILE, topLeft);
+        if (grid[y][x] !== TileType.Wall) ground.stamp(floorTex, undefined, x * TILE, y * TILE, topLeft);
       }
     }
     ground.render();
@@ -259,7 +306,7 @@ export class DungeonScene extends Phaser.Scene {
         if (!borders) continue;
 
         this.walls
-          .create(tileToWorld(x), tileToWorld(y), 'wall')
+          .create(tileToWorld(x), tileToWorld(y), wallTex)
           .setDepth(10)
           .refreshBody();
       }
@@ -274,7 +321,10 @@ export class DungeonScene extends Phaser.Scene {
       sprite.refreshBody();
     }
 
-    if (isPlanetFloor(gameState.floor)) this.dressThePlanet(ground, worldW, worldH);
+    if (isPlanetFloor(gameState.floor)) {
+      if (gameState.isWW3) this.dressGroundZero(ground, worldW, worldH);
+      else this.dressThePlanet(ground, worldW, worldH);
+    }
 
     this.shopPad = this.add
       .sprite(tileToWorld(this.dungeon.shop.x), tileToWorld(this.dungeon.shop.y), 'shoppad')
@@ -310,6 +360,26 @@ export class DungeonScene extends Phaser.Scene {
       stars
         .fillStyle(0xffffff, a)
         .fillCircle(Phaser.Math.Between(0, worldW), Phaser.Math.Between(0, worldH), a > 0.8 ? 1.6 : 1);
+    }
+  }
+
+  /** Repaints Floor 101 in World War 3: Ground Zero, cracked open with neon glitch static. */
+  private dressGroundZero(ground: Phaser.GameObjects.RenderTexture, worldW: number, worldH: number): void {
+    this.cameras.main.setBackgroundColor(WW3.finalSky);
+    ground.setTint(WW3.finalGround);
+    for (const w of this.walls.getChildren() as Phaser.GameObjects.Sprite[]) w.setTint(WW3.finalWalls);
+
+    const bits = this.add.graphics().setDepth(-1);
+    const colors = [0x00f5ff, 0xff2ce6, 0x6bff4a, 0xffffff];
+    for (let i = 0; i < 240; i++) {
+      bits
+        .fillStyle(colors[i % colors.length], Phaser.Math.FloatBetween(0.2, 0.85))
+        .fillRect(
+          Phaser.Math.Between(0, worldW),
+          Phaser.Math.Between(0, worldH),
+          Phaser.Math.Between(2, 10),
+          Phaser.Math.Between(2, 4)
+        );
     }
   }
 
@@ -437,10 +507,11 @@ export class DungeonScene extends Phaser.Scene {
       this.monsters.add(new Monster(this, tileToWorld(m.x), tileToWorld(m.y), m.kind, gameState.floor));
     }
 
-    // Wraiths come from graves: each one raises its first as the floor begins.
+    // Wraiths come from graves in D&D 1; Titans deploy from bunkers in D&D 2.
     this.graves = this.physics.add.staticGroup();
+    const spawnerTex = gameState.isWW3 ? 'bunker' : 'grave';
     for (const g of this.dungeon.graves) {
-      const grave = this.graves.create(tileToWorld(g.x), tileToWorld(g.y), 'grave').setDepth(12) as GraveSprite;
+      const grave = this.graves.create(tileToWorld(g.x), tileToWorld(g.y), spawnerTex).setDepth(12) as GraveSprite;
       grave.hp = GRAVES.maxHp;
       grave.timer = GRAVES.riseEvery;
       grave.risen = [];
@@ -455,6 +526,8 @@ export class DungeonScene extends Phaser.Scene {
     this.pickups = this.physics.add.group();
 
     this.crates = this.physics.add.staticGroup();
+    this.playerBullets = this.physics.add.group({ runChildUpdate: false });
+    this.enemyBullets = this.physics.add.group({ runChildUpdate: false });
 
     this.chests = this.physics.add.staticGroup();
     for (const c of this.dungeon.chests) {
@@ -471,8 +544,76 @@ export class DungeonScene extends Phaser.Scene {
     this.physics.add.collider(this.monsters, this.walls);
     this.physics.add.collider(this.monsters, this.monsters);
     this.physics.add.collider(this.monsters, this.doors);
-    // Wraiths are ghosts: they float straight through headstones. Nothing else does.
-    this.physics.add.collider(this.monsters, this.graves, undefined, (m) => (m as Monster).kind !== 'wraith');
+    // Wraiths & Titans deploy straight out of graves/bunkers without getting wedged in them.
+    this.physics.add.collider(
+      this.monsters,
+      this.graves,
+      undefined,
+      (m) => (m as Monster).kind !== 'wraith' && (m as Monster).kind !== 'titan'
+    );
+
+    // --- Bullets in Dungeons of Demons 2: World War 3 ---
+    const stopBullet = (b: BulletSprite, sparkColor?: number) => {
+      if (!b.active) return;
+      this.spark(b.x, b.y, sparkColor ?? b.color, 5);
+      b.destroy();
+    };
+    this.physics.add.collider(this.playerBullets, this.walls, (b) => stopBullet(b as BulletSprite));
+    this.physics.add.collider(this.playerBullets, this.doors, (b) => stopBullet(b as BulletSprite));
+    this.physics.add.collider(this.enemyBullets, this.walls, (b) => stopBullet(b as BulletSprite));
+    this.physics.add.collider(this.enemyBullets, this.doors, (b) => stopBullet(b as BulletSprite));
+
+    // Crates are pocket walls: they block enemy bullets and tank shells!
+    this.physics.add.overlap(this.enemyBullets, this.crates, (b, c) => {
+      const bullet = b as BulletSprite;
+      if (!bullet.active) return;
+      this.damageCrate(c as CrateSprite, bullet.damage);
+      stopBullet(bullet, 0xa87a37);
+    });
+
+    // Your own shots can also blast through crates, bunkers, and enemies.
+    this.physics.add.overlap(this.playerBullets, this.crates, (b, c) => {
+      const bullet = b as BulletSprite;
+      const crate = c as CrateSprite;
+      if (!bullet.active || !crate.active || bullet.hitSet?.has(crate)) return;
+      bullet.hitSet?.add(crate);
+      this.damageCrate(crate, bullet.damage);
+      if (!bullet.piercing) stopBullet(bullet, 0xa87a37);
+    });
+    this.physics.add.overlap(this.playerBullets, this.graves, (b, g) => {
+      const bullet = b as BulletSprite;
+      const grave = g as GraveSprite;
+      if (!bullet.active || !grave.active || bullet.hitSet?.has(grave)) return;
+      bullet.hitSet?.add(grave);
+      this.damageGrave(grave, bullet.damage);
+      if (!bullet.piercing) stopBullet(bullet, 0x8a8496);
+    });
+    this.physics.add.overlap(this.playerBullets, this.monsters, (b, m) => {
+      const bullet = b as BulletSprite;
+      const monster = m as Monster;
+      if (!bullet.active || !monster.active || bullet.hitSet?.has(monster)) return;
+      bullet.hitSet?.add(monster);
+      const shooter = bullet.owner ?? this.players[0];
+      const dmg = shooter.sheet.bulletDamage(monster.stats);
+      const killed = monster.takeDamage(dmg, bullet.angleRad);
+      this.spark(monster.x, monster.y, bullet.color, 6);
+      if (killed) this.killMonster(monster, shooter);
+      if (!bullet.piercing) bullet.destroy();
+    });
+
+    for (const player of this.players) {
+      this.physics.add.overlap(player, this.enemyBullets, (_p, b) => {
+        const bullet = b as BulletSprite;
+        if (!bullet.active) return;
+        const rescuerLeft = this.players.some((o) => o !== player && o.sheet.isPlaying);
+        if (player.takeDamage(bullet.damage, bullet.x, bullet.y, rescuerLeft)) {
+          this.cameras.main.shake(120, 0.006);
+          this.emitStats();
+          if (gameState.living.length === 0) this.onDeath();
+        }
+        stopBullet(bullet);
+      });
+    }
 
     for (const player of this.players) {
       this.physics.add.collider(player, this.walls);
@@ -522,7 +663,7 @@ export class DungeonScene extends Phaser.Scene {
     if (this.dungeon.sword) {
       const { x, y } = this.dungeon.sword;
       this.sword = this.physics.add
-        .sprite(tileToWorld(x), tileToWorld(y), 'starsword')
+        .sprite(tileToWorld(x), tileToWorld(y), gameState.isWW3 ? 'railgun' : 'starsword')
         .setDepth(16);
       // World gravity is zero and nothing collides with it, so it just sits there.
       this.tweens.add({
@@ -539,12 +680,16 @@ export class DungeonScene extends Phaser.Scene {
       }
     }
 
-    // Landing on the planet with every shard: say so, because it changes the fight.
-    if (this.players.some((p) => p.sheet.hasMassivePower) && this.monsters.getChildren().some((m) => (m as Monster).stats.kind === 'thanos')) {
+    // Landing on floor 101 with every shard: say so, because it changes the fight.
+    const finalBoss = (this.monsters.getChildren() as Monster[]).find(
+      (m) => m.stats.kind === 'thanos' || m.stats.kind === 'omegaglitch'
+    );
+    if (this.players.some((p) => p.sheet.hasMassivePower) && finalBoss) {
       const p = this.players[0];
+      const foe = finalBoss.stats.label.toUpperCase();
       this.time.delayedCall(900, () => this.cameras.main.flash(400, 200, 120, 255));
       this.time.delayedCall(1300, () =>
-        this.floatText(p.x, p.y - 40, `${SHARDS.forMassive} SHARDS: x${SHARDS.thanosMultiplier} AGAINST THANOS`, '#c8a2ff', 2400)
+        this.floatText(p.x, p.y - 40, `${SHARDS.forMassive} SHARDS: x${SHARDS.thanosMultiplier} AGAINST ${foe}`, '#c8a2ff', 2400)
       );
     }
   }
@@ -568,6 +713,48 @@ export class DungeonScene extends Phaser.Scene {
     // Captured, or Firefox takes "/" as quick-find and steals the keyboard.
     kb.addCapture(Phaser.Input.Keyboard.KeyCodes.FORWARD_SLASH);
     kb.on('keydown-FORWARD_SLASH', this.onCageTwo, this);
+
+    // Rifles and guns selector in Dungeons of Demons 2: 1/2/3 or F for P1, "." for P2.
+    if (gameState.isWW3) {
+      kb.on('keydown-ONE', this.onWeapon1, this);
+      kb.on('keydown-TWO', this.onWeapon2, this);
+      kb.on('keydown-THREE', this.onWeapon3, this);
+      kb.on('keydown-F', this.onCycleWeaponOne, this);
+      kb.on('keydown-PERIOD', this.onCycleWeaponTwo, this);
+    }
+  }
+
+  private onWeapon1(): void {
+    this.selectWeapon(this.players[0], 'gun');
+  }
+
+  private onWeapon2(): void {
+    this.selectWeapon(this.players[0], 'rifle');
+  }
+
+  private onWeapon3(): void {
+    this.selectWeapon(this.players[0], 'sniper');
+  }
+
+  private onCycleWeaponOne(): void {
+    const p = this.players[0];
+    if (!p || p.isDowned) return;
+    this.selectWeapon(p, p.sheet.cycleWeapon());
+  }
+
+  private onCycleWeaponTwo(): void {
+    const p = this.players[1];
+    if (!p || p.isDowned) return;
+    this.selectWeapon(p, p.sheet.cycleWeapon());
+  }
+
+  private selectWeapon(player: Player | undefined, id: WeaponId): void {
+    if (!player || player.isDowned || this.transitioning) return;
+    player.sheet.setWeapon(id);
+    gameState.save();
+    const spec = WEAPONS[id];
+    const hex = `#${spec.color.toString(16).padStart(6, '0')}`;
+    this.floatText(player.x, player.y - 32, spec.name.toUpperCase(), hex);
   }
 
   private onCageOne(): void {
@@ -665,8 +852,11 @@ export class DungeonScene extends Phaser.Scene {
     this.players.forEach((player, i) => {
       player.move(this.readDirection(i));
       player.tick(dt);
-      // Held rather than tapped: the swing cooldown already paces it.
-      if (this.attackHeld(i) && player.canAttack) this.swing(player);
+      // Held rather than tapped: the swing/fire cooldown already paces it.
+      if (this.attackHeld(i) && player.canAttack) {
+        if (gameState.isWW3) this.shoot(player);
+        else this.swing(player);
+      }
 
       const muffs = this.playerMuffs.get(player);
       if (muffs) {
@@ -692,6 +882,7 @@ export class DungeonScene extends Phaser.Scene {
     this.homePickups(dt);
     this.tickGraves(dt);
     this.tickCages(dt);
+    this.tickBullets(dt);
   }
 
   /**
@@ -863,6 +1054,98 @@ export class DungeonScene extends Phaser.Scene {
     if (hitAny) this.cameras.main.shake(80, 0.003);
   }
 
+  /** Fires your equipped Combat Gun, Assault Rifle, Sniper Rifle, or Hyper Railgun (D&D 2). */
+  private shoot(player: Player): void {
+    const angle = player.beginSwing(player.sheet.fireCooldown);
+    const rail = player.sheet.hasStarSword;
+    const spec = WEAPONS[player.sheet.weapon];
+
+    const shots = rail ? 1 : spec.shots;
+    const spreadRad = Phaser.Math.DegToRad(rail ? 0 : spec.spreadDeg);
+    const speed = rail ? 920 : spec.speed;
+    const life = rail ? 0.9 : spec.lifespan;
+    const piercing = rail ? true : spec.piercing;
+    const color = rail ? 0x9ef8ff : spec.color;
+    const scale = rail ? 1.55 : spec.scale;
+
+    // Show the gun/rifle briefly beside the player with a muzzle flash.
+    const iconKey = rail ? 'railgun' : `${player.sheet.weapon}icon`;
+    const gun = this.add
+      .image(player.x + Math.cos(angle) * 16, player.y + Math.sin(angle) * 16, iconKey)
+      .setRotation(angle)
+      .setFlipY(Math.cos(angle) < 0)
+      .setScale(rail ? 0.85 : 1)
+      .setDepth(player.depth + 0.01);
+    this.tweens.add({ targets: gun, alpha: 0, duration: 130, onComplete: () => gun.destroy() });
+
+    const muzzleX = player.x + Math.cos(angle) * 24;
+    const muzzleY = player.y + Math.sin(angle) * 24;
+    this.spark(muzzleX, muzzleY, color, rail ? 8 : 3);
+
+    for (let i = 0; i < shots; i++) {
+      const offset = shots === 1 ? 0 : (i - (shots - 1) / 2) * spreadRad;
+      const a = angle + offset;
+      const b = this.playerBullets.create(muzzleX, muzzleY, 'bullet') as BulletSprite;
+      b.owner = player;
+      b.damage = player.sheet.bulletDamage();
+      b.piercing = piercing;
+      b.hitSet = new Set();
+      b.life = life;
+      b.angleRad = a;
+      b.color = color;
+      b.setTint(color).setRotation(a).setScale(scale).setDepth(28);
+      b.body!.setSize(8, 8);
+      b.body!.velocity.set(Math.cos(a) * speed, Math.sin(a) * speed);
+    }
+
+    if (rail || spec.id === 'sniper') this.cameras.main.shake(60, 0.0025);
+  }
+
+  /** An enemy soldier, tank, or Glitch form fires toward you. */
+  private onEnemyFire(m: Monster, angle: number, ranged: EnemyRanged): void {
+    if (!m.active || m.caged || this.transitioning) return;
+    const mx = m.x + Math.cos(angle) * (m.stats.radius + 8);
+    const my = m.y + Math.sin(angle) * (m.stats.radius + 8);
+    const b = this.enemyBullets.create(mx, my, 'bullet') as BulletSprite;
+    b.damage = m.damage;
+    b.piercing = false;
+    b.life = ranged.range / ranged.speed + 0.15;
+    b.angleRad = angle;
+    b.color = ranged.color;
+    b.setTint(ranged.color).setRotation(angle).setScale(ranged.size / 4.5).setDepth(27);
+    b.body!.setSize(ranged.size, ranged.size);
+    b.body!.velocity.set(Math.cos(angle) * ranged.speed, Math.sin(angle) * ranged.speed);
+    this.spark(mx, my, ranged.color, 4);
+  }
+
+  /** The Glitch morphs into another enemy right before your eyes! */
+  private onMorph(m: Monster, nextForm: MonsterKind): void {
+    if (!m.active) return;
+    this.spark(m.x, m.y, 0x00f5ff, 14);
+    this.spark(m.x, m.y, 0xff2ce6, 14);
+    this.tweens.add({
+      targets: m,
+      scaleX: m.scaleX * 1.35,
+      scaleY: m.scaleY * 0.72,
+      duration: 140,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+    });
+    const label = MONSTERS[nextForm].label.toUpperCase();
+    this.floatText(m.x, m.y - 34, `MORPH → ${label}!`, '#00f5ff', 1300);
+    this.publishBoss();
+  }
+
+  private tickBullets(dt: number): void {
+    for (const group of [this.playerBullets, this.enemyBullets]) {
+      for (const b of [...(group.getChildren() as BulletSprite[])]) {
+        if (!b.active) continue;
+        b.life -= dt;
+        if (b.life <= 0) b.destroy();
+      }
+    }
+  }
+
   /**
    * Your middle on a trap or a giving tile sets it off. Each one goes off once and
    * leaves its mark: a red crack for a trap, a green sparkle for a gift.
@@ -939,14 +1222,15 @@ export class DungeonScene extends Phaser.Scene {
 
   // --- graves and cages -------------------------------------------------
 
-  /** A wraith comes up out of the grave, fading in where it stands. */
+  /** A wraith rises from a grave in D&D 1, or a Titan deploys from a bunker in D&D 2. */
   private raiseWraith(grave: GraveSprite): void {
-    const wraith = new Monster(this, grave.x, grave.y - 6, 'wraith', gameState.floor);
-    this.monsters.add(wraith);
-    grave.risen.push(wraith);
-    wraith.setAlpha(0);
-    this.tweens.add({ targets: wraith, alpha: 1, duration: 500 });
-    this.spark(grave.x, grave.y - 10, MONSTERS.wraith.tint, 10);
+    const kind: MonsterKind = gameState.isWW3 ? 'titan' : 'wraith';
+    const spawned = new Monster(this, grave.x, grave.y - 6, kind, gameState.floor);
+    this.monsters.add(spawned);
+    grave.risen.push(spawned);
+    spawned.setAlpha(0);
+    this.tweens.add({ targets: spawned, alpha: 1, duration: 500 });
+    this.spark(grave.x, grave.y - 10, gameState.isWW3 ? 0x4ad9ff : MONSTERS.wraith.tint, 10);
     this.monstersLeft = this.monsters.getLength();
   }
 
@@ -970,7 +1254,7 @@ export class DungeonScene extends Phaser.Scene {
       return;
     }
     this.spark(grave.x, grave.y, 0x8a8496, 18);
-    this.floatText(grave.x, grave.y - 24, 'GRAVE SMASHED', '#d6d1e0');
+    this.floatText(grave.x, grave.y - 24, gameState.isWW3 ? 'BUNKER DESTROYED' : 'GRAVE SMASHED', '#d6d1e0');
     grave.destroy();
     this.gravesLeft = this.graves.getLength();
     this.checkWayOut();
@@ -1093,7 +1377,7 @@ export class DungeonScene extends Phaser.Scene {
       this.publishBoss();
       this.cameras.main.shake(500, 0.012);
       this.cameras.main.flash(500, 255, 90, 120);
-      this.floatText(x, y - 34, `THE ${BOSS.name.toUpperCase()} FALLS`, '#ff3b5c');
+      this.floatText(x, y - 34, `${m.stats.label.toUpperCase()} DEFEATED!`, '#ff3b5c');
       if (gameState.shardOnThisFloor) this.dropShard(x, y);
     }
 
@@ -1149,20 +1433,21 @@ export class DungeonScene extends Phaser.Scene {
       this.floatText(x, y - 10, `+${SHARDS.damagePerShard} DAMAGE`, '#ffd15c', hold);
     });
     if (n === SHARDS.forMassive) {
+      const foe = gameState.isWW3 ? 'OMEGA GLITCH' : 'THANOS';
       this.time.delayedCall(2800, () => {
         this.cameras.main.flash(500, 255, 255, 255);
         this.cameras.main.shake(400, 0.01);
       });
       this.time.delayedCall(3300, () => {
         this.floatText(x, y - 34, 'ALL 10 SHARDS: MASSIVE POWER', '#ffffff', hold);
-        this.floatText(x, y - 10, `x${SHARDS.thanosMultiplier} AGAINST THANOS`, '#c8a2ff', hold);
+        this.floatText(x, y - 10, `x${SHARDS.thanosMultiplier} AGAINST ${foe}`, '#c8a2ff', hold);
       });
     }
   }
 
-  /** Picks up the Star Sword: your swing becomes a flat 500 for the rest of the floor. */
+  /** Picks up the Star Sword (D&D 1) or Hyper Railgun (D&D 2): flat 500 damage on Floor 101. */
   private takeSword(player: Player): void {
-    // One sword, and it goes to whoever got there first.
+    // One super-weapon, and it goes to whoever got there first.
     if (!this.sword?.active || gameState.players.some((p) => p.hasStarSword)) return;
 
     player.sheet.hasStarSword = true;
@@ -1170,10 +1455,12 @@ export class DungeonScene extends Phaser.Scene {
     this.sword.destroy();
     this.sword = undefined;
 
-    this.cameras.main.flash(500, 255, 246, 207);
-    this.spark(x, y, 0xfff6cf, 26);
-    this.floatText(x, y - 24, PLANET.swordName.toUpperCase(), '#fff6cf');
-    this.floatText(player.x, player.y - 40, `SWING ${PLANET.swordDamage}`, '#ffd15c');
+    const name = gameState.isWW3 ? WW3.gunName : PLANET.swordName;
+    const dmg = gameState.isWW3 ? WW3.gunDamage : PLANET.swordDamage;
+    this.cameras.main.flash(500, gameState.isWW3 ? 120 : 255, 246, 255);
+    this.spark(x, y, gameState.isWW3 ? 0x4ad9ff : 0xfff6cf, 26);
+    this.floatText(x, y - 24, name.toUpperCase(), gameState.isWW3 ? '#9ef8ff' : '#fff6cf');
+    this.floatText(player.x, player.y - 40, gameState.isWW3 ? `SHOT ${dmg}` : `SWING ${dmg}`, '#ffd15c');
     this.emitStats();
   }
 
@@ -1371,11 +1658,14 @@ export class DungeonScene extends Phaser.Scene {
     let text = '';
     let anchor = atShop ?? atExit;
 
-    if (atShop) text = 'E — Shop';
+    if (atShop) text = gameState.isWW3 ? 'E — Armory' : 'E — Shop';
     else if (atExit) {
+      const foe = gameState.isWW3 ? 'enemy' : 'demon';
+      const foes = gameState.isWW3 ? 'enemies' : 'demons';
+      const spawner = gameState.isWW3 ? 'bunker' : 'grave';
       const left = [
-        this.monstersLeft > 0 && `${this.monstersLeft} demon${this.monstersLeft === 1 ? '' : 's'} still breathing`,
-        this.gravesLeft > 0 && `${this.gravesLeft} grave${this.gravesLeft === 1 ? '' : 's'} still standing`,
+        this.monstersLeft > 0 && `${this.monstersLeft} ${this.monstersLeft === 1 ? foe : foes} still fighting`,
+        this.gravesLeft > 0 && `${this.gravesLeft} ${spawner}${this.gravesLeft === 1 ? '' : 's'} still standing`,
       ].filter(Boolean);
       text = left.length ? `Sealed — ${left.join(', ')}` : 'E — Escape to the next floor';
     } else {
@@ -1430,9 +1720,18 @@ export class DungeonScene extends Phaser.Scene {
 
     this.cameras.main.fadeOut(400, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      // Every tenth floor has a chapter waiting; it starts the next floor itself.
-      if (firstTime && hasStoryAfter(cleared)) this.scene.start('Story', { afterFloor: cleared, next: 'Dungeon' });
-      else this.scene.restart();
+      // Every tenth floor has a chapter waiting; after Floor 101, the credits roll too.
+      if (firstTime && hasStoryAfter(cleared, gameState.campaign)) {
+        const rollCredits = hasCreditsAfter(cleared);
+        this.scene.start('Story', {
+          afterFloor: cleared,
+          campaign: gameState.campaign,
+          next: rollCredits ? 'Credits' : 'Dungeon',
+          nextData: rollCredits ? { returnTo: 'Dungeon' } : undefined,
+        });
+      } else {
+        this.scene.restart();
+      }
     });
   }
 
@@ -1457,7 +1756,7 @@ export class DungeonScene extends Phaser.Scene {
     if (this.registry.get('bossHp') !== hp) this.registry.set('bossHp', hp);
     const max = this.boss?.maxHp ?? 0;
     if (this.registry.get('bossMaxHp') !== max) this.registry.set('bossMaxHp', max);
-    const name = this.boss?.stats.label ?? BOSS.name;
+    const name = this.boss?.displayLabel ?? (gameState.isWW3 ? 'The Glitch' : BOSS.name);
     if (this.registry.get('bossName') !== name) this.registry.set('bossName', name);
   }
 

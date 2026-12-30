@@ -61,7 +61,7 @@ export class ShopScene extends Phaser.Scene {
     this.add.rectangle(panelX, 26, panelW, H - 52, 0x16121f, 1).setOrigin(0).setStrokeStyle(1, 0x4a3f66);
 
     this.add
-      .text(W / 2, 44, 'THE BLACK MARKET', {
+      .text(W / 2, 44, gameState.isWW3 ? 'THE WW3 ARMORY' : 'THE BLACK MARKET', {
         fontFamily: FONT,
         fontSize: '20px',
         fontStyle: 'bold',

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { BOSS, CAGES, COOP, PLANET, SCREECH, SHARDS, WORLD } from '../systems/config';
-import { isDarkFloor } from '../systems/dungeon';
+import { BOSS, CAGES, COOP, PLANET, SCREECH, SHARDS, WEAPONS, WORLD, WW3 } from '../systems/config';
+import { isDarkFloor, isPlanetFloor } from '../systems/dungeon';
 import { gameState, type PlayerState } from '../systems/state';
 
 const FONT = 'system-ui, sans-serif';
@@ -120,7 +120,16 @@ export class HudScene extends Phaser.Scene {
     // Two short lines in co-op rather than one long one: a single line wide enough
     // for both control sets runs straight into the demon counter in the middle.
     const hint = { fontFamily: FONT, fontSize: '10px', color: '#7d7a8c' };
-    if (coop) {
+    if (gameState.isWW3) {
+      if (coop) {
+        this.add.text(W - 16, 44, 'P1  WASD · SPACE · F gun · Q · C', { ...hint, color: '#9a9080' }).setOrigin(1, 0.5);
+        this.add.text(W - 16, 58, 'P2  arrows · ENTER · . gun · SHIFT · /', { ...hint, color: '#6f9a88' }).setOrigin(1, 0.5);
+      } else {
+        this.add
+          .text(W - 16, 46, 'WASD move · SPACE shoot · 1/2/3/F gun · Q crate · C cage · E armory', hint)
+          .setOrigin(1, 0.5);
+      }
+    } else if (coop) {
       this.add.text(W - 16, 44, 'P1  WASD · SPACE · Q · C', { ...hint, color: '#9a9080' }).setOrigin(1, 0.5);
       this.add.text(W - 16, 58, 'P2  arrows · ENTER · SHIFT · /', { ...hint, color: '#6f9a88' }).setOrigin(1, 0.5);
     } else {
@@ -151,7 +160,10 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0, 0.5);
 
     const earIcon = this.add.image(barX + 112, y + 22, 'earmuffs').setScale(0.5).setVisible(false);
-    const swordIcon = this.add.image(barX + 132, y + 22, 'starsword').setScale(0.5).setVisible(false);
+    const swordIcon = this.add
+      .image(barX + 132, y + 22, gameState.isWW3 ? 'railgun' : 'starsword')
+      .setScale(0.5)
+      .setVisible(false);
 
     const status = this.add
       .text(barX + 148, y + 22, '', { fontFamily: FONT, fontSize: '10px', fontStyle: 'bold', color: '#ff8a8a' })
@@ -189,7 +201,13 @@ export class HudScene extends Phaser.Scene {
     } else if (who.isScreeched) {
       card.status.setText(`-${Math.round(SCREECH.attackReduction * 100)}%  ${who.screechTimer.toFixed(1)}s`).setColor('#ff8a8a');
     } else if (who.hasStarSword) {
-      card.status.setText(`${PLANET.swordDamage}`).setColor('#fff6cf');
+      card.status
+        .setText(`${gameState.isWW3 ? WW3.gunDamage : PLANET.swordDamage}`)
+        .setColor(gameState.isWW3 ? '#9ef8ff' : '#fff6cf');
+    } else if (gameState.isWW3) {
+      const spec = WEAPONS[who.weapon];
+      const hex = `#${spec.color.toString(16).padStart(6, '0')}`;
+      card.status.setText(spec.shortName).setColor(hex);
     } else {
       card.status.setText('');
     }
@@ -235,18 +253,26 @@ export class HudScene extends Phaser.Scene {
       .setColor(shards < SHARDS.forMassive ? '#c8a2ff' : '#ffd15c');
 
     // Marked on the title rather than given its own indicator: the second row is
-    // already carrying the ears and the sword, and the black screen says it louder.
+    // already carrying the ears and the weapon, and the black screen says it louder.
     const dark = isDarkFloor(gameState.floor);
+    const ww3 = gameState.isWW3;
+    const label =
+      ww3 && isPlanetFloor(gameState.floor)
+        ? WW3.finalName.toUpperCase()
+        : `${ww3 ? 'SECTOR' : 'FLOOR'} ${gameState.floor}`;
     this.floorText
-      .setText(dark ? `FLOOR ${gameState.floor}  ·  DARK` : `FLOOR ${gameState.floor}`)
-      .setColor(dark ? '#a99cff' : '#ffffff');
+      .setText(dark ? `${label}  ·  DARK` : label)
+      .setColor(dark ? '#a99cff' : ww3 ? '#ffd15c' : '#ffffff');
     const cleared = monstersLeft === 0 && gravesLeft === 0;
+    const foe = ww3 ? 'enemy' : 'demon';
+    const foes = ww3 ? 'enemies' : 'demons';
+    const spawner = ww3 ? 'bunker' : 'grave';
     const left = [
-      monstersLeft > 0 && `${monstersLeft} demon${monstersLeft === 1 ? '' : 's'}`,
-      gravesLeft > 0 && `${gravesLeft} grave${gravesLeft === 1 ? '' : 's'}`,
+      monstersLeft > 0 && `${monstersLeft} ${monstersLeft === 1 ? foe : foes}`,
+      gravesLeft > 0 && `${gravesLeft} ${spawner}${gravesLeft === 1 ? '' : 's'}`,
     ].filter(Boolean);
     this.monsterText
-      .setText(cleared ? 'Floor cleared — reach the portal' : `${left.join(' · ')} remaining`)
+      .setText(cleared ? `${ww3 ? 'Sector' : 'Floor'} cleared — reach the portal` : `${left.join(' · ')} remaining`)
       .setColor(cleared ? '#4ade80' : '#ff8a8a');
 
     // --- boss health, whenever one is alive on this floor

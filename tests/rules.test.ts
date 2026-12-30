@@ -1,8 +1,10 @@
 import { GameState, PlayerState, UPGRADES } from '../src/systems/state';
 import { damageFor, isInSwingArc, maxHpFor, wrapAngle } from '../src/systems/combat';
-import { BOSS, CAGES, COOP, CRATES, CURRENCY, DARKNESS, KEYS, PLAYER, MONSTERS, FLOOR, PLANET, SCREECH, SHARDS, GIFTS, GRAVES, TRAPS } from '../src/systems/config';
+import { BOSS, CAGES, COOP, CRATES, CREDITS, CURRENCY, DARKNESS, KEYS, PLAYER, MONSTERS, FLOOR, PLANET, SCREECH, SHARDS, STINGER, WEAPON_ORDER, WEAPONS, WW3, GIFTS, GRAVES, TRAPS } from '../src/systems/config';
+import { CREDITS_BANNER, CREDITS_FINALE, CREDITS_SECTIONS, hasCreditsAfter } from '../src/systems/credits';
+import { STINGER_BEATS, STINGER_PROPS, STINGER_TITLE } from '../src/systems/stinger';
 import { TileType, generateDungeon, isBossFloor, isCrateTile, isDarkFloor, isPlanetFloor } from '../src/systems/dungeon';
-import { STORIES, storyAfterFloor, hasStoryAfter } from '../src/systems/stories';
+import { STORIES, WW3_STORIES, storyAfterFloor, hasStoryAfter } from '../src/systems/stories';
 import { AVATARS, DEFAULT_AVATAR, isAvatarId } from '../src/systems/avatars';
 import { BEAT, CHEESE_THEME, DUM_THEME, THEME, themeLength } from '../src/systems/music';
 
@@ -1033,6 +1035,138 @@ console.log('\nRULE: a trap cannot give you back a shard you left behind');
   s.goToFloor(30, false);
   check('a shard that never dropped is still waiting when you come back', s.shardOnThisFloor);
   check('and you can win it', s.earnShard() && s.me.shards === 2);
+}
+
+console.log('\nRULE: the game has rolling credits after Thanos and from the title screen');
+{
+  check('credits roll after beating Thanos on floor 101', hasCreditsAfter(PLANET.floor));
+  check('not after floor 10', !hasCreditsAfter(10));
+  check('not after floor 100 (Thanos is still ahead)', !hasCreditsAfter(100));
+  check('not after ordinary floors', !hasCreditsAfter(1) && !hasCreditsAfter(102));
+  check('the scroll moves at a readable speed and fast-forward is faster', CREDITS.scrollSpeed > 0 && CREDITS.fastMultiplier > 1);
+
+  check('the credits banner carries his front-cover line', CREDITS_BANNER.tagline.includes('Thanos'));
+  check('the finale thanks the player', CREDITS_FINALE.heading.length > 0 && CREDITS_FINALE.line.length > 0);
+  check('there are sections in the credits', CREDITS_SECTIONS.length >= 5, `got ${CREDITS_SECTIONS.length}`);
+  check(
+    'every section has a heading and entries',
+    CREDITS_SECTIONS.every((s) => s.heading.length > 0 && s.entries.length > 0)
+  );
+  check(
+    'every entry has at least one name line that fits on screen',
+    CREDITS_SECTIONS.every((s) =>
+      s.entries.every((e) => e.names.length > 0 && e.names.every((n) => n.length > 0 && n.length <= 66))
+    )
+  );
+
+  // Every D&D 1 demon and every avatar must appear in the cast.
+  const textures = new Set(
+    CREDITS_SECTIONS.flatMap((s) => s.entries.flatMap((e) => (e.sprites ?? []).map((sp) => sp.texture)))
+  );
+  for (const kind of ['imp', 'brute', 'wraith', 'boss', 'thanos']) {
+    check(`demon cast includes ${kind}`, textures.has(kind));
+  }
+  for (const avatar of AVATARS) {
+    check(`hero parade includes ${avatar.name}`, textures.has(`avatar:${avatar.id}`));
+  }
+
+  // Both theme tunes, his creator credit, and his named shop upgrades are credited.
+  const allText = CREDITS_SECTIONS.flatMap((s) => [s.heading, ...s.entries.flatMap((e) => [e.role ?? '', ...e.names])]).join(' ');
+  check('Creation Masterminds: Biking Designers are credited', allText.includes('CREATION MASTERMINDS') && allText.includes('Biking Designers'));
+  check('dum dumdum theme is credited', allText.includes('dum dumdum dummmm dom dom dam'));
+  check('cheese theme is credited', allText.includes('boy girl cat mouse cheese'));
+  check('Cute Fluffy Earmuffs are credited', allText.includes('Cute Fluffy Earmuffs'));
+  check('LESS, MORE! and TAKE THAT! are credited', allText.includes('LESS') && allText.includes('MORE!') && allText.includes('TAKE THAT!'));
+}
+
+console.log('\nRULE: after the credits, a stinger teases Dungeons of Demons 2 and World War 3');
+{
+  check('credits pause briefly before rolling the stinger', STINGER.creditsHold > 0 && STINGER.creditsHold <= 5);
+  check('beats play strictly in time order', STINGER_BEATS.every((b, i) => i === 0 || b.at > STINGER_BEATS[i - 1].at));
+  check('the final beat matches the title-card slam time', STINGER_BEATS[STINGER_BEATS.length - 1].at === STINGER.titleAt);
+  check(
+    'every caption fits cleanly inside the letterbox bar',
+    STINGER_BEATS.every((b) => b.caption.length <= 66),
+    `longest ${Math.max(...STINGER_BEATS.map((b) => b.caption.length))}`
+  );
+  const acts = new Set(STINGER_BEATS.map((b) => b.act));
+  check('it opens with walking out of the castle', acts.has('exit'));
+  check('it reveals that years have passed', acts.has('years'));
+  check('it reveals World War 3', acts.has('ww3'));
+  check('it ends on the sequel title card', acts.has('title'));
+
+  const script = STINGER_BEATS.map((b) => b.caption).join(' ');
+  check('the captions tell him years have passed', /YEARS/i.test(script));
+  check('the captions announce World War 3', script.includes('WORLD WAR 3'));
+  check('the warning tower says WORLD WAR 3', STINGER_PROPS.alertBody === 'WORLD WAR 3');
+  check('the teaser announces Dungeons of Demons 2', STINGER_TITLE.title === 'DUNGEONS' && STINGER_TITLE.subtitle.includes('2'));
+  check('the teaser tagline says WORLD WAR 3', STINGER_TITLE.tagline.includes('WORLD WAR 3'));
+}
+
+console.log('\nRULE: Dungeons of Demons 2 (World War 3) has separate saves, rifles & guns, soldiers/tanks/titans and The Glitch');
+{
+  // Separate save slots: D&D 1 stays 100% untouched!
+  const s = new GameState();
+  s.reset();
+  s.coins = 7777;
+  s.floor = 12;
+  s.deepestFloor = 12;
+  s.save();
+
+  s.setCampaign(2);
+  check('switching to D&D 2 starts a fresh WW3 save', s.isWW3 && s.floor === 1 && s.coins === 0, `floor=${s.floor} coins=${s.coins}`);
+  s.coins = 4321;
+  s.floor = 4;
+  s.deepestFloor = 4;
+  s.me.setWeapon('rifle');
+  s.save();
+
+  s.setCampaign(1);
+  check('D&D 1 save is 100% intact when switching back', !s.isWW3 && s.coins === 7777 && s.floor === 12, `floor=${s.floor} coins=${s.coins}`);
+
+  s.setCampaign(2);
+  check('D&D 2 save & weapon come right back', s.isWW3 && s.coins === 4321 && s.floor === 4 && s.me.weapon === 'rifle');
+
+  // Rifles & guns
+  check('there are guns and rifles ready to cycle', WEAPON_ORDER.includes('gun') && WEAPON_ORDER.includes('rifle') && WEAPON_ORDER.includes('sniper'));
+  s.me.setWeapon('gun');
+  check('Combat Gun fires 1 shot', WEAPONS.gun.shots === 1 && s.me.bulletDamage() === s.me.damage);
+  check('cycling goes gun -> rifle -> sniper -> gun', s.me.cycleWeapon() === 'rifle' && s.me.cycleWeapon() === 'sniper' && s.me.cycleWeapon() === 'gun');
+  check('Assault Rifle fires a 3-round burst', WEAPONS.rifle.shots === 3);
+  check('Sniper Rifle pierces enemies and hits harder per shot', WEAPONS.sniper.piercing && WEAPONS.sniper.damageScale > 1);
+  s.me.hasStarSword = true;
+  check('Hyper Railgun hits for 500 on Ground Zero', s.me.bulletDamage(MONSTERS.omegaglitch) === WW3.gunDamage);
+  s.me.shards = SHARDS.forMassive;
+  check('all 10 shards boost shots x4 against the Omega Glitch (2,000)', s.me.bulletDamage(MONSTERS.omegaglitch) === 2000);
+  s.me.hasStarSword = false;
+
+  // Enemies: soldiers, tanks, titans, and The Glitch who morphs!
+  check('soldiers and tanks have ranged weapons', MONSTERS.soldier.ranged !== undefined && MONSTERS.tank.ranged !== undefined);
+  check('titans scream like wraiths (earmuffs block them)', MONSTERS.titan.screecher);
+  check('The Glitch has 100 health and can morph', MONSTERS.glitch.boss && MONSTERS.glitch.maxHp === 100 && MONSTERS.glitch.morphs === true);
+  check('Omega Glitch has 40,000 health and can morph', MONSTERS.omegaglitch.boss && MONSTERS.omegaglitch.maxHp === 40000 && MONSTERS.omegaglitch.morphs === true);
+  check('The Glitch morphs between soldiers, tanks, titans and Glitch form', WW3.glitchForms.includes('soldier') && WW3.glitchForms.includes('tank') && WW3.glitchForms.includes('titan'));
+  check('Omega Glitch can even morph into Thanos', WW3.omegaForms.includes('thanos'));
+
+  // WW3 floor generation
+  const f1 = generateDungeon(1, 2);
+  check('D&D 2 floor 1 already has soldiers and tanks', f1.monsters.some((m) => m.kind === 'soldier') && f1.monsters.some((m) => m.kind === 'tank'));
+  const f2 = generateDungeon(2, 2);
+  check('D&D 2 floor 2 brings titans onto the field', f2.monsters.some((m) => m.kind === 'titan'));
+  const f10 = generateDungeon(10, 2);
+  check('D&D 2 floor 10 has The Glitch boss', f10.monsters.filter((m) => m.kind === 'glitch').length === 1);
+  const f101 = generateDungeon(101, 2);
+  check('D&D 2 floor 101 has Omega Glitch and the Hyper Railgun pickup', f101.monsters.filter((m) => m.kind === 'omegaglitch').length === 1 && f101.sword !== undefined);
+  check('D&D 2 has its own 11 WW3 story chapters', WW3_STORIES.length === 11 && hasStoryAfter(10, 2) && hasStoryAfter(101, 2));
+  check(
+    'every WW3 story line fits on screen',
+    WW3_STORIES.every((st) => st.pages.every((p) => p.every((l) => l.length <= 66)))
+  );
+
+  // Clean up test state back to campaign 1.
+  s.reset();
+  s.setCampaign(1);
+  s.reset();
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
